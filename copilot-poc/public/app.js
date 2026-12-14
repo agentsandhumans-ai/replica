@@ -2588,7 +2588,7 @@ const KIND_COPY = {
   guardrail: {
     tab: "Guardrails",
     add: "Add a guardrail",
-    desc: "Rules for every prototype, such as design-system and accessibility rules.",
+    desc: "Rules for every prototype, such as design-system and accessibility rules. Design system only names Primer, so edit it to name your own.",
     text: "The rule",
     max: 4000,
   },
