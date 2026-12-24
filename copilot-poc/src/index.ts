@@ -27,23 +27,6 @@ import {
   withDeadline,
 } from "./source-link"
 import { fetchSourceImage, folderSuggestions, readRepoSource } from "./source-repo"
-import {
-  AIC_KEY_RE,
-  CUSTOM_PROJECT,
-  CUSTOM_TOKEN_RE,
-  customAppUrl,
-  customClient,
-  AIC_MESSAGES,
-  aicClient,
-  aicOrigin,
-  planApply,
-  reviewWorkspace,
-  type AicChoice,
-  type AicClient,
-  type AicFail,
-  type AicItem,
-  type AicTemplate,
-} from "./aicreatives"
 import { withRecovery } from "./seat-recovery"
 import {
   CHANNEL_TYPES,
@@ -79,9 +62,6 @@ interface Env {
   GITHUB_APP_ID?: string // Create PR: all three set = on; any unset = off
   GITHUB_APP_SLUG?: string
   GITHUB_APP_PRIVATE_KEY?: string // PKCS#8 PEM, a secret
-  AICREATIVES_API?: string // origin of the AI Creatives studio API; unset = the connection is off
-  AICREATIVES_WEB?: string // origin of the studio web app, for links only
-  AICREATIVES?: Fetcher // service binding to the studio's API; used instead of the network when it is set
 }
 
 const SESSION_HOURS = 8 // matches GitHub's 8-hour expiring user tokens; signing in again refreshes the seat's token
@@ -978,62 +958,6 @@ export default {
           .filter((r) => !listed.repos.some((x) => x.name.toLowerCase() === r.name.toLowerCase()))
         return json(200, { ...listed, repos: [...extra, ...listed.repos] })
       }
-      // AI Creatives: the studio's design system, patterns and product model, as proposals a person reviews.
-      if (path === "/api/aicreatives" && request.method === "GET")
-        return json(200, await seat(env, login).aicStatus())
-      if (path === "/api/aicreatives/projects" && request.method === "GET")
-        return json(200, await seat(env, login).aicProjects())
-      if (path === "/api/aicreatives/templates" && request.method === "GET")
-        return json(200, { templates: await seat(env, login).aicTemplates() })
-      const aicPost =
-        /^\/api\/aicreatives\/(connect|connect-custom|disconnect|review|apply|check|report|remove-templates)$/.exec(
-          path,
-        )
-      if (aicPost) {
-        if (request.method !== "POST") return json(405, { error: "method" })
-        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
-        const raw = await request.text()
-        if (raw.length > 16_000) return json(413, { error: "too-large" })
-        let body: Record<string, unknown> = {}
-        try {
-          body = (JSON.parse(raw || "{}") ?? {}) as Record<string, unknown>
-        } catch {
-          return json(400, { error: "bad-request" })
-        }
-        const s = seat(env, login)
-        const answer = (out: object) =>
-          json(
-            "error" in out ? 400 : 200,
-            "error" in out
-              ? { ...out, message: AIC_MESSAGES[(out as { error: string }).error] }
-              : out,
-          )
-        if (aicPost[1] === "connect") return answer(await s.aicConnect(body.key))
-        if (aicPost[1] === "connect-custom")
-          return answer(await s.aicConnectCustom(body.url, body.token, local))
-        if (aicPost[1] === "disconnect") return answer(await s.aicDisconnect())
-        if (aicPost[1] === "review") return answer(await s.aicReview(body.project, body.repo))
-        if (aicPost[1] === "apply")
-          return answer(await s.aicApply(body.project, body.hash, body.repo, body.choice))
-        if (aicPost[1] === "check") return answer(await s.aicCheck())
-        if (aicPost[1] === "remove-templates") return answer(await s.aicRemoveTemplates())
-        // Report a build: the link is made here, from the stored session, never taken from the request.
-        const sid = typeof body.session === "string" ? body.session : ""
-        const session = /^[\w-]{8,64}$/.test(sid) ? await s.getSession(sid) : null
-        const screen = (session as { screen?: unknown } | null)?.screen
-        if (!session || !screen) return answer({ error: "aic-not-built" })
-        const built = session as unknown as Session
-        const branch = `copilot/${(await sha256Hex(JSON.stringify([login.toLowerCase(), built.id]))).slice(0, 32)}`
-        const planned = [...built.messages].reverse().find((m) => m.plan)?.plan
-        const link = await previewUrl(env, `${url.origin}${base}`, {
-          built: true,
-          title: built.title,
-          items: planned?.willBuild ?? [],
-          branch,
-          screen,
-        })
-        return answer(await s.aicReport(link, body.repo, `${url.origin}${base}/preview/p/`))
-      }
       // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
       if (path === "/api/lenses") {
         if (request.method === "GET") return json(200, await seat(env, login).getLenses())
@@ -1093,7 +1017,7 @@ export default {
         if (request.method !== "PUT") return json(405, { error: "method" })
         if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
         const body = await request.text()
-        if (body.length > 32_000) return json(413, { error: "too-large" })
+        if (body.length > 200_000) return json(413, { error: "too-large" })
         const saved = await seat(env, login).saveCustom(JSON.parse(body || "null"))
         return saved ? json(200, saved) : json(400, { error: "bad-customization" })
       }
@@ -1248,6 +1172,8 @@ export class CopilotSeat extends Container<Env> {
       }
     }
     await this.ctx.storage.delete("held-signin")
+    // Connected apps is gone, and so is its Disconnect button: forget any key or app address it saved.
+    await this.ctx.storage.delete(["aic-key", "aic-link", "app-custom"])
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = await crypto.subtle.encrypt(
       { name: "AES-GCM", iv },
@@ -1782,14 +1708,9 @@ export class CopilotSeat extends Container<Env> {
     lenses: string[],
     message = "",
     withMemories = true,
-    stage: Stage = "plan",
   ): Promise<TeamSetup> {
-    // A guardrail or skill limited to some requests (its chips in Customize) goes only with those.
     const custom = (await this.getCustom()).filter(
-      (i) =>
-        i.on &&
-        (i.kind !== "hook" || i.when === "before-brief") &&
-        (!i.stages || i.stages.includes(stage)),
+      (i) => i.on && (i.kind !== "hook" || i.when === "before-brief"),
     )
     const files = await this.getLenses()
     const learnings = ((await this.ctx.storage.get<Learning[]>("learnings")) ?? []).filter(
@@ -2373,279 +2294,6 @@ export class CopilotSeat extends Container<Env> {
   async disconnectFigma(): Promise<void> {
     await this.ctx.storage.delete("figma-token")
     await this.ctx.storage.delete("figma-user")
-  }
-  // ---- AI Creatives connection (src/aicreatives.ts): the person's own studio key, sealed with TOKEN_KEY ----
-  // The key stays through sign-out, like agent tokens, so an idle sign-out doesn't mean pasting it again. It is
-  // never exported or backed up (CREDENTIAL_KEYS) and goes when the person disconnects or the seat changes hands.
-  private async customApp(): Promise<CustomApp | null> {
-    return (await this.ctx.storage.get<CustomApp>("app-custom")) ?? null
-  }
-  private async aicClientFor(): Promise<AicClient | { error: "aic-off" | "aic-not-connected" }> {
-    const custom = await this.customApp()
-    const origin = aicOrigin(this.env.AICREATIVES_API)
-    if (!custom && !origin) return { error: "aic-off" }
-    const sealed = (await this.ctx.storage.get<string>("aic-key")) ?? null
-    if (!sealed) return { error: "aic-not-connected" }
-    const [iv, data] = sealed.split(".")
-    const plain = await crypto.subtle
-      .decrypt({ name: "AES-GCM", iv: fromB64url(iv) }, await aesKey(this.env), fromB64url(data))
-      .catch(() => null)
-    if (!plain) return { error: "aic-not-connected" }
-    const secret = new TextDecoder().decode(plain)
-    // A custom app's token is optional; an empty one is stored as "-".
-    if (custom) return customClient(custom.url, secret === "-" ? null : secret)
-    return aicClient(origin!, secret, this.aicFetch(origin!))
-  }
-  // The studio's API is a Worker on the same account, so the live app calls it over a service binding. A loopback
-  // origin (local development) always goes over the network.
-  private aicFetch(origin: string) {
-    const studio = this.env.AICREATIVES
-    return studio && origin.startsWith("https:")
-      ? (url: string, init?: RequestInit) => studio.fetch(url, init)
-      : undefined
-  }
-  private async aicLink(): Promise<AicLink | null> {
-    return (await this.ctx.storage.get<AicLink>("aic-link")) ?? null
-  }
-  async aicTemplates(): Promise<AicTemplate[]> {
-    return (await this.ctx.storage.get<AicTemplate[]>("aic-templates")) ?? []
-  }
-  async aicStatus() {
-    const configured = !!aicOrigin(this.env.AICREATIVES_API)
-    const custom = await this.customApp()
-    const link =
-      (configured || custom) && (await this.ctx.storage.get("aic-key"))
-        ? await this.aicLink()
-        : null
-    return {
-      configured,
-      connected: !!link,
-      // Which app the connection belongs to. One design system is applied at a time.
-      app: link ? (custom ? ("custom" as const) : ("aicreatives" as const)) : null,
-      custom: link && custom ? { name: custom.name, host: custom.host, token: custom.token } : null,
-      studio: aicOrigin(this.env.AICREATIVES_WEB) ?? "https://aicreatives.io",
-      key: link ? { name: link.name, prefix: link.prefix, since: link.since } : null,
-      canWrite: !!link?.scopes.includes("write"),
-      project: link?.project ?? null,
-      applied: link?.applied ?? null,
-      // The studio's kit no longer matches what was applied here: a review is waiting.
-      stale: !!(link?.applied && link.seen && link.seen.hash !== link.applied.hash),
-      templates: (await this.aicTemplates()).length,
-    }
-  }
-  async aicConnect(key: unknown) {
-    const origin = aicOrigin(this.env.AICREATIVES_API)
-    if (!origin) return { error: "aic-off" as const }
-    if (typeof key !== "string" || !AIC_KEY_RE.test(key.trim()))
-      return { error: "aic-bad-key" as const }
-    if (await this.customApp()) return { error: "app-in-use" as const }
-    const me = await aicClient(origin, key.trim(), this.aicFetch(origin)).me()
-    if ("error" in me) return me
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const sealed = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
-      await aesKey(this.env),
-      encoder.encode(key.trim()),
-    )
-    await this.ctx.storage.put("aic-key", `${b64url(iv)}.${b64url(sealed)}`)
-    // Swapping keys (say, to one that can also record builds) keeps the record of what was applied here.
-    const was = (await this.ctx.storage.get<AicLink>("aic-link")) ?? null
-    const before = was?.prefix ? was : null // a custom app's record (no key prefix) doesn't carry over
-    const link: AicLink = {
-      name: me.name,
-      prefix: me.prefix.slice(0, 16),
-      scopes: me.scopes,
-      since: Date.now(),
-      project: before?.project ?? null,
-      applied: before?.applied ?? null,
-      seen: before?.seen ?? null,
-    }
-    await this.ctx.storage.put("aic-link", link)
-    await this.track("aicreatives_connected")
-    return this.aicStatus()
-  }
-  // Forgets the key. What the person already applied (lens text, Customize items, memories, templates) is theirs
-  // and stays; templates can be removed separately.
-  async aicDisconnect() {
-    // The link stays without a key behind it only as the record of what was applied; a later key picks it up.
-    await this.ctx.storage.delete(["aic-key", "app-custom"])
-    return this.aicStatus()
-  }
-  // Connects a custom app: one https address that returns a workspace file, with an optional bearer token.
-  // The file is read once here, so a wrong address or token fails now and not at review time.
-  async aicConnectCustom(rawUrl: unknown, rawToken: unknown, allowLocal: boolean) {
-    const url = customAppUrl(rawUrl, allowLocal)
-    if (!url) return { error: "app-bad-url" as const }
-    const token = typeof rawToken === "string" ? rawToken.trim() : ""
-    if (token && !CUSTOM_TOKEN_RE.test(token)) return { error: "app-bad-token" as const }
-    if ((await this.ctx.storage.get("aic-key")) && !(await this.customApp()))
-      return { error: "app-in-use" as const }
-    const me = await customClient(url, token || null).me()
-    if ("error" in me)
-      return { error: me.error === "aic-no-workspace" ? ("app-no-workspace" as const) : me.error }
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const sealed = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
-      await aesKey(this.env),
-      encoder.encode(token || "-"),
-    )
-    const app: CustomApp = { url, host: new URL(url).host, name: me.name, token: !!token }
-    await this.ctx.storage.put("aic-key", `${b64url(iv)}.${b64url(sealed)}`)
-    await this.ctx.storage.put("app-custom", app)
-    const link: AicLink = {
-      name: me.name,
-      prefix: "",
-      scopes: ["read"],
-      since: Date.now(),
-      project: { id: CUSTOM_PROJECT, name: me.name },
-      applied: null,
-      seen: null,
-    }
-    await this.ctx.storage.put("aic-link", link)
-    await this.track("aicreatives_connected")
-    return this.aicStatus()
-  }
-  async aicRemoveTemplates() {
-    await this.ctx.storage.delete("aic-templates")
-    return this.aicStatus()
-  }
-  async aicProjects(): Promise<
-    { projects: { id: string; name: string }[] } | { error: string; message?: string }
-  > {
-    const client = await this.aicClientFor()
-    if ("error" in client) return { ...client, message: AIC_MESSAGES[client.error] }
-    const projects = await client.projects()
-    return "error" in projects
-      ? { ...projects, message: AIC_MESSAGES[projects.error] }
-      : { projects }
-  }
-  private async aicState(repo: string) {
-    return {
-      lenses: await this.getLenses(),
-      items: (await this.getCustom()) as AicItem[],
-      memories: (await this.readMemories())
-        .filter((m) => m.repo === repo && m.status !== "forgotten")
-        .map((m) => m.text),
-      templates: await this.aicTemplates(),
-    }
-  }
-  // Reads the kit and sets its proposals against what this person has. Writes only the project choice.
-  async aicReview(project: unknown, repo: unknown) {
-    const client = await this.aicClientFor()
-    if ("error" in client) return client
-    if (typeof project !== "string") return { error: "aic-not-found" as AicFail }
-    const kit = await client.kit(project)
-    if ("error" in kit) return kit
-    const forRepo = typeof repo === "string" && REPO_RE.test(repo) ? repo : ""
-    // Everything below is read after the studio answered, so it reflects the seat as it is now.
-    const link = await this.aicLink()
-    if (link) {
-      link.project = kit.workspace.project
-      link.seen = { hash: kit.hash, at: Date.now() }
-      await this.ctx.storage.put("aic-link", link)
-    }
-    return {
-      hash: kit.hash,
-      project: kit.workspace.project,
-      readiness: kit.readiness,
-      repo: forRepo,
-      applied: link?.applied ?? null,
-      review: reviewWorkspace(kit.workspace, await this.aicState(forRepo)),
-    }
-  }
-  // Applies exactly what the person ticked on the review they saw. If the kit changed since, nothing is written.
-  async aicApply(project: unknown, hash: unknown, repo: unknown, choice: unknown) {
-    const client = await this.aicClientFor()
-    if ("error" in client) return client
-    if (typeof project !== "string" || typeof hash !== "string")
-      return { error: "aic-not-found" as AicFail }
-    const c = (choice && typeof choice === "object" ? choice : {}) as Partial<AicChoice>
-    const list = (v: unknown) =>
-      Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 60) : []
-    const wanted: AicChoice = {
-      lenses: list(c.lenses),
-      items: list(c.items),
-      memories: list(c.memories),
-      templates: list(c.templates),
-    }
-    const forRepo = typeof repo === "string" && REPO_RE.test(repo) ? repo : ""
-    const kit = await client.kit(project)
-    if ("error" in kit) return kit
-    if (kit.hash !== hash) return { error: "aic-changed" as const }
-    // No awaits on anything outside the seat from here on: read the state, plan and write in one go.
-    const plan = planApply(kit.workspace, await this.aicState(forRepo), wanted)
-    if ("error" in plan) return plan
-    if (plan.counts.lenses && !(await this.saveLenses(plan.lenses)))
-      return { error: "aic-too-many" as const }
-    if (plan.counts.items && !(await this.saveCustom(plan.items)))
-      return { error: "aic-too-many" as const }
-    let memories = 0
-    if (forRepo && plan.memories.length) {
-      const all = await this.readMemories()
-      for (const m of plan.memories) {
-        all.unshift({
-          id: crypto.randomUUID().slice(0, 12),
-          repo: forRepo,
-          text: m.text,
-          topics: cleanTopics(m.topics),
-          source: "manual",
-          from: { id: null, title: "AI Creatives handoff" },
-          status: "saved",
-          createdAt: Date.now(),
-          expiresAt: Date.now() + MEMORY_DAYS * 86_400_000,
-        })
-        memories++
-      }
-      await this.writeMemories(all)
-    }
-    if (plan.counts.templates) await this.ctx.storage.put("aic-templates", plan.templates)
-    const counts = { ...plan.counts, memories }
-    const link = await this.aicLink()
-    if (link) {
-      link.project = kit.workspace.project
-      link.applied = { hash: kit.hash, at: Date.now(), counts, repo: forRepo }
-      link.seen = { hash: kit.hash, at: Date.now() }
-      await this.ctx.storage.put("aic-link", link)
-    }
-    await this.track("aicreatives_applied", kit.hash)
-    return { applied: counts, status: await this.aicStatus() }
-  }
-  // Asks the studio for the kit's current hash (no file contents) at most once every five minutes.
-  async aicCheck() {
-    const link = await this.aicLink()
-    if (!link?.project || !link.applied) return this.aicStatus()
-    if (link.seen && Date.now() - link.seen.at < 5 * 60_000) return this.aicStatus()
-    const client = await this.aicClientFor()
-    if ("error" in client) return this.aicStatus()
-    const now = await client.hash(link.project.id)
-    const fresh = await this.aicLink()
-    if (fresh && !("error" in now)) {
-      fresh.seen = { hash: now.hash, at: Date.now() }
-      await this.ctx.storage.put("aic-link", fresh)
-    }
-    return this.aicStatus()
-  }
-  // Records a preview of a build on the studio handoff that matches the applied kit, so the creative team sees
-  // what was built. Only a link to this Replica's own preview page, and only on a handoff a person saved.
-  async aicReport(url: unknown, repo: unknown, ownPreviews: string) {
-    const client = await this.aicClientFor()
-    if ("error" in client) return client
-    const link = await this.aicLink()
-    if (!link?.project || !link.applied) return { error: "aic-no-handoff" as const }
-    if (typeof url !== "string" || url.length > 500 || !url.startsWith(ownPreviews))
-      return { error: "aic-bad-link" as const }
-    const handoffs = await client.handoffs(link.project.id)
-    if ("error" in handoffs) return handoffs
-    const match = handoffs.find((h) => h.hash === link.applied!.hash)
-    if (!match) return { error: "aic-no-handoff" as const }
-    const done = await client.recordBuild(match.id, {
-      url,
-      ...(typeof repo === "string" && REPO_RE.test(repo) ? { repository: repo } : {}),
-      note: "Reported from Replica Copilot",
-    })
-    if ("error" in done) return done
-    await this.track("aicreatives_build_reported", match.id)
-    return { reported: true, handoff: match.id }
   }
   // Reads one frame by link through Figma's REST API: its outline and a PNG (JPEG if the PNG is too big).
   private async readFigmaFrame(link: string): Promise<
@@ -3594,11 +3242,11 @@ export class CopilotSeat extends Container<Env> {
       defaultsPrompt(await this.getCustom()) +
       (await this.learningsPrompt()) +
       (await this.memoriesPrompt((linked as { repo?: string } | null)?.repo))
-    ).slice(0, 2400)
+    ).slice(0, 3100)
     const team =
       lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(
         0,
-        4000 - extra.length,
+        4700 - extra.length,
       ) + extra
     const reply = await this.copilotFetch(
       new Request("https://seat/prd", {
@@ -4157,8 +3805,6 @@ export class CopilotSeat extends Container<Env> {
         (session as { repo?: string }).repo,
         planned?.lenses ?? ["Product"],
         `${[...session.messages].reverse().find((m) => m.role === "user")?.text ?? ""} ${revise}`,
-        true,
-        revise ? "fix" : "build",
       )
       const reply = await this.copilotFetch(
         new Request("https://seat/screen", {
@@ -4306,13 +3952,7 @@ export class CopilotSeat extends Container<Env> {
       ...(via ? { via } : {}),
     })
     // A chat reply is free text, so one written for a connected agent is asked without the person's private memories.
-    const setup = await this.teamSetup(
-      (session as { repo?: string }).repo,
-      lenses,
-      message,
-      !via,
-      "chat",
-    )
+    const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message, !via)
     const reply = await this.copilotFetch(
       new Request("https://seat/chat", {
         method: "POST",
@@ -4470,9 +4110,6 @@ const EVENT_NAMES = [
   "figma_template_changed",
   "image_imported",
   "source_added",
-  "aicreatives_connected",
-  "aicreatives_applied",
-  "aicreatives_build_reported",
 ] as const
 type EventName = (typeof EVENT_NAMES)[number]
 // Memories: lasting facts and decisions about one repository. Private to this seat for now (team sharing is a
@@ -4521,16 +4158,8 @@ interface CustomItem {
   text: string
   on: boolean
   when?: HookWhen
-  // Guardrails and skills: the requests this goes with. Absent means all four.
-  stages?: Stage[]
-  // Skills: how Copilot is told to use it. Absent means "fits": when asked for or when it plainly fits.
-  use?: SkillUse
 }
 type HookWhen = "before-brief" | "after-build" | "before-pr"
-// The four requests a guardrail or skill can go with, and the three ways a skill can be used.
-type Stage = "plan" | "build" | "fix" | "chat"
-const STAGES: Stage[] = ["plan", "build", "fix", "chat"]
-type SkillUse = "fits" | "asked" | "always"
 const KINDS: CustomKind[] = ["skill", "hook", "guardrail", "env"]
 const WHENS: HookWhen[] = ["before-brief", "after-build", "before-pr"]
 // Secrets never live here: they belong in Hub settings, where values are never shown.
@@ -4716,6 +4345,13 @@ const DEFAULT_CUSTOM: CustomItem[] = [
     text: "Fictional people and companies only",
   },
 ]
+// Room for an uploaded .md file. The page has the same limits (KIND_COPY) and refuses a longer file instead of cutting it.
+const CUSTOM_TEXT_MAX: Record<CustomKind, number> = {
+  guardrail: 4000,
+  skill: 4000,
+  hook: 4000,
+  env: 800,
+}
 function cleanCustom(value: unknown): CustomItem[] | null {
   if (!Array.isArray(value) || value.length > 40) return null
   const out: CustomItem[] = []
@@ -4729,12 +4365,9 @@ function cleanCustom(value: unknown): CustomItem[] | null {
     )
       return null
     const name = v.name.trim().slice(0, 60)
-    const text = v.text.trim().slice(0, 600)
-    if (!name) return null
-    if (
-      v.kind === "env" &&
-      (!/^[A-Z][A-Z0-9_]{1,40}$/.test(name) || SECRET_NAME.test(name) || text.length > 200)
-    )
+    const text = v.text.trim()
+    if (!name || text.length > CUSTOM_TEXT_MAX[v.kind as CustomKind]) return null
+    if (v.kind === "env" && (!/^[A-Z][A-Z0-9_]{1,40}$/.test(name) || SECRET_NAME.test(name)))
       return null
     if (
       out.some(
@@ -4751,12 +4384,6 @@ function cleanCustom(value: unknown): CustomItem[] | null {
     }
     if (v.kind === "hook")
       item.when = WHENS.includes(v.when as HookWhen) ? (v.when as HookWhen) : "after-build"
-    if (v.kind === "guardrail" || v.kind === "skill") {
-      // Some but not all stages are kept; none or all four both mean "every request", stored as absent.
-      const stages = Array.isArray(v.stages) ? STAGES.filter((st) => v.stages!.includes(st)) : []
-      if (stages.length && stages.length < STAGES.length) item.stages = stages
-    }
-    if (v.kind === "skill" && (v.use === "asked" || v.use === "always")) item.use = v.use
     out.push(item)
   }
   return out
@@ -4769,7 +4396,7 @@ function defaultsPrompt(items: CustomItem[]): string {
     ? `\n\nProject defaults (use them for sample data, wording, formats and components):\n${on
         .map((i) => `- ${i.name}=${i.text}`)
         .join("\n")
-        .slice(0, 900)}`
+        .slice(0, 1600)}`
     : ""
 }
 const RETIRED_DEFAULTS = new Set(["e-node", "e-preview"])
@@ -4794,19 +4421,19 @@ interface TeamSetup {
 }
 // Each kind has its own room, so a long list of rules can't push out the memories. Whole items only, never half of one.
 const SETUP_PARTS: { kind: SetupKind; letter: string; title: string; max: number }[] = [
-  { kind: "guardrail", letter: "G", title: "Guardrails (requirements)", max: 8000 },
-  { kind: "hook", letter: "H", title: "Hooks (do these before you answer)", max: 2000 },
+  { kind: "guardrail", letter: "G", title: "Guardrails (requirements)", max: 16000 },
+  { kind: "hook", letter: "H", title: "Hooks (do these before you answer)", max: 6000 },
   {
     kind: "skill",
     letter: "S",
     title: "Skills (use when asked for or when one plainly fits)",
-    max: 3000,
+    max: 12000,
   },
   {
     kind: "env",
     letter: "P",
     title: "Project defaults (sample data, wording, formats)",
-    max: 1500,
+    max: 3000,
   },
   { kind: "lens", letter: "L", title: "Lens files (read the brief through these)", max: 6200 },
   { kind: "memory", letter: "M", title: "Saved memories (decisions already made)", max: 6000 },
@@ -4818,20 +4445,16 @@ const SETUP_PARTS: { kind: SetupKind; letter: string; title: string; max: number
   },
 ]
 function buildSetup(
-  entries: { kind: SetupKind; name: string; text: string; use?: SkillUse }[],
+  entries: { kind: SetupKind; name: string; text: string }[],
   message: string,
 ): TeamSetup {
   const items: SetupItem[] = []
   const asked: string[] = []
-  const always: string[] = []
   let left = 0
   const sections = SETUP_PARTS.flatMap(({ kind, letter, title, max }) => {
     let room = max
     const lines: string[] = []
     for (const e of entries.filter((x) => x.kind === kind)) {
-      // A skill set to "only when asked" is not sent at all unless this message names it.
-      const named = kind === "skill" && mentions(message, e.name)
-      if (kind === "skill" && e.use === "asked" && !named) continue
       const ref = `${letter}${lines.length + 1}`
       const line = `[${ref}] ${e.name && e.name !== e.text ? `${e.name}: ` : ""}${e.text}`
       if (line.length > room) {
@@ -4841,23 +4464,15 @@ function buildSetup(
       room -= line.length
       lines.push(line)
       items.push({ ref, kind, name: e.name.slice(0, 90) })
-      if (named) asked.push(`[${ref}] ${e.name}`)
-      else if (kind === "skill" && e.use === "always") always.push(`[${ref}] ${e.name}`)
+      if (kind === "skill" && mentions(message, e.name)) asked.push(`[${ref}] ${e.name}`)
     }
     return lines.length ? [`${title}:\n${lines.join("\n")}`] : []
   })
   return {
     text: sections.join("\n\n"),
-    use: [
-      asked.length
-        ? `The person asked for this skill by name. Use it now: ${asked.join(", ")}`
-        : "",
-      always.length
-        ? `The team set this skill to be used every time. Use it now: ${always.join(", ")}`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    use: asked.length
+      ? `The person asked for this skill by name. Use it now: ${asked.join(", ")}`
+      : "",
     items,
     left,
   }
@@ -4971,32 +4586,11 @@ interface FigmaTemplate extends FigmaRef {
   refreshedAt?: number
 }
 const FIGMA_API = "https://api.figma.com/v1"
-// What the seat remembers about the AI Creatives connection. The key itself is sealed under "aic-key".
-interface CustomApp {
-  url: string
-  host: string
-  name: string
-  token: boolean
-}
-interface AicLink {
-  name: string
-  prefix: string
-  scopes: string[]
-  since: number
-  project: { id: string; name: string } | null
-  applied: {
-    hash: string
-    at: number
-    counts: { lenses: number; items: number; memories: number; templates: number }
-    repo: string
-  } | null
-  seen: { hash: string; at: number } | null
-}
 // Seat keys that hold credentials: never exported, cleared on sign-out (figma) and on adoption.
 const CREDENTIAL_KEYS = new Set([
   "token",
   "figma-token",
-  "aic-key",
+  "aic-key", // left by Connected apps, removed 2026-12-14; deleted at the next sign-in
   "channel-slack",
   "channel-teams",
   "agent-tokens",

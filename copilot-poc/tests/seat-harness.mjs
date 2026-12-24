@@ -24,7 +24,7 @@ export async function startSeat({ apply = "" } = {}) {
   const stub = path.join(dir, "stub.mjs")
   writeFileSync(
     stub,
-    "export class Container { constructor(ctx, env) { this.ctx = ctx; this.env = env } }\nexport const getContainer = () => ({})\nexport default {}\n",
+    "export class Container { constructor(ctx, env) { this.ctx = ctx; this.env = env } }\nexport class TimeoutError extends Error {}\nexport const getContainer = () => ({})\nexport default {}\n",
   )
   const wrangler = createRequire(path.join(root, "package.json")).resolve("wrangler/package.json")
   const esbuild = createRequire(wrangler)("esbuild")
