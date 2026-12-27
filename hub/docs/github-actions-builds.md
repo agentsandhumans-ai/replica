@@ -236,6 +236,22 @@ Each pass after the dist import also looks for screenshots. Hub attaches them on
 
 The capture job takes the prototype screenshot at `/` and captures declared template routes separately. The Prototypes gallery shows the newest successful Build with a saved desktop screenshot, even if a newer Build is pending, failed, or has not yet imported its screenshot. The current Build status does not change. If a thumbnail is missing, check the `replica-screenshots-v1` upload and Hub import before changing the workflow.
 
+### Choose a gallery thumbnail
+
+To show a more representative page on the prototype's gallery card, add a template with the ID `gallery-thumbnail` to the prototype branch's `.github/replica.json`. For example, add this entry to the existing `templates` array:
+
+```json
+{
+  "id": "gallery-thumbnail",
+  "name": "Dashboard",
+  "category": "Overview",
+  "description": "Show the dashboard on the gallery card.",
+  "path": "/dashboard"
+}
+```
+
+After the next successful Build imports its screenshots, Hub uses this template's desktop captures for the gallery card. If its dark capture is missing, the card uses the light capture. Without the template's light capture, Hub uses the normal root-page screenshots. Remove the entry and publish a new Build to restore the default. The homepage, live preview start page, review screenshots, and other templates are unchanged; the gallery cover uses existing captured images rather than a new upload. This option requires a Hub version that supports gallery thumbnails, but does not require a new Build action or package format.
+
 ## Recovery
 
 GitHub does not retry failed webhook deliveries, so scheduled jobs recover missed events and stalled imports. Each job is idempotent, and none deletes Builds or artifacts.
