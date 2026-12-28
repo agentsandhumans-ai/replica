@@ -26,9 +26,10 @@ function bundler() {
   }
 }
 
-export const seatHarnessUnavailable = !bundler() && typeof nodeModule.registerHooks !== "function"
-  ? "Install the existing Wrangler/esbuild dev dependencies, or run Node 24 for the offline loader."
-  : false
+export const seatHarnessUnavailable =
+  !bundler() && typeof nodeModule.registerHooks !== "function"
+    ? "Install the existing Wrangler/esbuild dev dependencies, or run Node 24 for the offline loader."
+    : false
 
 async function loadWorker(dir, stub) {
   const esbuild = bundler()
@@ -105,9 +106,10 @@ export async function startSeat({ apply = "" } = {}) {
   const data = new Map()
   const copy = (v) => (v === undefined ? undefined : structuredClone(v))
   const storage = {
-    get: async (k) => Array.isArray(k)
-      ? new Map(k.filter((key) => data.has(key)).map((key) => [key, copy(data.get(key))]))
-      : copy(data.get(k)),
+    get: async (k) =>
+      Array.isArray(k)
+        ? new Map(k.filter((key) => data.has(key)).map((key) => [key, copy(data.get(key))]))
+        : copy(data.get(k)),
     put: async (k, v) =>
       void (typeof k === "object" ? Object.entries(k) : [[k, v]]).forEach(([a, b]) =>
         data.set(a, copy(b)),

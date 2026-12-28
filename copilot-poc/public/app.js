@@ -1818,14 +1818,16 @@ function sampleFiles() {
   const title = current.title || "New session"
   // Non-Primer adapters render screen.json, not framework-specific component source.
   if (designSystems.resolve(current.designSystem).id !== "primer")
-    return [{
-      path: "screen.json",
-      text: [
-        "@@ -1 +1 @@",
-        "-{}",
-        `+${JSON.stringify({ title, designSystem: current.designSystem, planned: plan.willBuild })}`,
-      ].join("\n"),
-    }]
+    return [
+      {
+        path: "screen.json",
+        text: [
+          "@@ -1 +1 @@",
+          "-{}",
+          `+${JSON.stringify({ title, designSystem: current.designSystem, planned: plan.willBuild })}`,
+        ].join("\n"),
+      },
+    ]
   return [
     {
       path: "src/routes/home/home-page.tsx",
@@ -2270,7 +2272,12 @@ async function fixNotes(notes) {
           .then(async (r) => {
             const j = await r.json().catch(() => ({}))
             return r.ok && j.screen
-              ? { screen: j.screen, builtAt: j.builtAt, setup: j.setup, designSystem: j.designSystem }
+              ? {
+                  screen: j.screen,
+                  builtAt: j.builtAt,
+                  setup: j.setup,
+                  designSystem: j.designSystem,
+                }
               : { error: j.error ?? `http-${r.status}` }
           })
           .catch((error) => ({ error: error instanceof TypeError ? "network" : error.message }))
@@ -2463,7 +2470,9 @@ async function renderDesignSystemSettings({ refresh = false, focus = null } = {}
         textContent: active ? "Current default" : "Set as default",
         "aria-label": active ? `${system.name}, current default` : `Set ${system.name} as default`,
         onclick: async () => {
-          list.querySelectorAll("button").forEach((control) => { control.disabled = true })
+          list.querySelectorAll("button").forEach((control) => {
+            control.disabled = true
+          })
           status.textContent = `Saving ${system.name}…`
           const saved = await saveDesignSystemSelection(system.id)
           await renderDesignSystemSettings({ focus: saved ? null : system.id })
@@ -2474,10 +2483,17 @@ async function renderDesignSystemSettings({ refresh = false, focus = null } = {}
         "article",
         { className: "designsystemcard", "data-current": String(active) },
         preview,
-        el("div", { className: "designsystemdetails" },
+        el(
+          "div",
+          { className: "designsystemdetails" },
           el("h3", { textContent: system.name }),
           el("p", { className: "muted", textContent: system.describe }),
-          el("a", { href: system.docs, target: "_blank", rel: "noopener", textContent: "Documentation (opens in a new tab)" }),
+          el("a", {
+            href: system.docs,
+            target: "_blank",
+            rel: "noopener",
+            textContent: "Documentation (opens in a new tab)",
+          }),
           button,
         ),
       )
@@ -2854,7 +2870,10 @@ const DEFAULT_PRESETS = [
 ]
 const presetFor = (name) => DEFAULT_PRESETS.find((p) => p.name === name)
 function designSystemPicker() {
-  const select = el("select", { className: "search", "aria-label": "Design system for new prototypes" })
+  const select = el("select", {
+    className: "search",
+    "aria-label": "Design system for new prototypes",
+  })
   drawDesignSystemSelect(select)
   return select
 }
@@ -2971,7 +2990,9 @@ async function renderCustom(enter = false) {
                 })
               : null,
           ),
-          ...(item.kind === "env" && item.name === "DESIGN_SYSTEM" ? [designSystemPicker()] : customText(item)),
+          ...(item.kind === "env" && item.name === "DESIGN_SYSTEM"
+            ? [designSystemPicker()]
+            : customText(item)),
           item.kind === "env"
             ? el("div", {
                 className: "kaffects",
@@ -6601,7 +6622,10 @@ function renderCreate() {
   $("tplarchivedlink").hidden = !archivedTemplates.length
   $("tplarchivedlink").textContent = `${archivedTemplates.length} archived`
   const shown = kept.filter((t) => {
-    const components = t.uses.split(" · ").map((name) => designSystems.templateCaption(selectedDesignSystem(), name)).join(" ")
+    const components = t.uses
+      .split(" · ")
+      .map((name) => designSystems.templateCaption(selectedDesignSystem(), name))
+      .join(" ")
     return `${t.name} ${t.blurb} ${t.uses} ${components}`.toLowerCase().includes(q)
   })
   $("tplcount").textContent = templateCount(shown.length)
@@ -6726,7 +6750,8 @@ async function createSubmit(event) {
   event.preventDefault()
   const text = $("createmsg").value.trim()
   if (!text) return
-  if (designSystemSaving || customSaving) return toast("Wait for the design-system setting to save.")
+  if (designSystemSaving || customSaving)
+    return toast("Wait for the design-system setting to save.")
   if (!agent() && !(await connect())) return
   $("createmsg").value = ""
   await customization()
@@ -7610,7 +7635,9 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    const section = ["appearance", "templates", "design-systems", "agents", "channels"].includes(arg)
+    const section = ["appearance", "templates", "design-systems", "agents", "channels"].includes(
+      arg,
+    )
       ? arg
       : "copilot"
     routeMarks("settings")
@@ -8410,7 +8437,10 @@ let pendingFigma = null
 function setPendingFigma(t) {
   pendingFigma = t
     ? {
-        name: t.name, url: t.url, imageId: t.imageId, importedAt: t.importedAt,
+        name: t.name,
+        url: t.url,
+        imageId: t.imageId,
+        importedAt: t.importedAt,
         designSystem: designSystems.resolve(t.designSystem).id,
       }
     : null

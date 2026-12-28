@@ -71,10 +71,20 @@
         h(
           "div",
           "art art-figma",
-          window.replicaWireOutline(t.outline, t.ratio, { captions: true, designSystem: system.id }),
+          window.replicaWireOutline(t.outline, t.ratio, {
+            captions: true,
+            designSystem: system.id,
+          }),
         ),
       )
-    else if (shape) page.append(h("div", "art", window.replicaWireframe(shape, { captions: true, designSystem: system.id })))
+    else if (shape)
+      page.append(
+        h(
+          "div",
+          "art",
+          window.replicaWireframe(shape, { captions: true, designSystem: system.id }),
+        ),
+      )
     return
   }
 

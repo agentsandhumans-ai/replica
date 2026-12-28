@@ -10,14 +10,16 @@ export type DesignSystem = {
   icons: string
 }
 type CustomSelection = { kind: string; name: string; on: boolean; text: string }
-const registry = (globalThis as unknown as {
-  REPLICA_DESIGN_SYSTEMS: {
-    systems: readonly DesignSystem[]
-    resolve(value: unknown): DesignSystem
-    fromCustom(items: readonly CustomSelection[]): DesignSystem
-    withSelection(items: readonly CustomSelection[], id: string): CustomSelection[]
+const registry = (
+  globalThis as unknown as {
+    REPLICA_DESIGN_SYSTEMS: {
+      systems: readonly DesignSystem[]
+      resolve(value: unknown): DesignSystem
+      fromCustom(items: readonly CustomSelection[]): DesignSystem
+      withSelection(items: readonly CustomSelection[], id: string): CustomSelection[]
+    }
   }
-}).REPLICA_DESIGN_SYSTEMS
+).REPLICA_DESIGN_SYSTEMS
 
 export const DESIGN_SYSTEMS = registry.systems
 export const DEFAULT_DESIGN_SYSTEM = DESIGN_SYSTEMS[0]
@@ -29,7 +31,9 @@ export const designSystemPayload = (d: DesignSystem) => ({ id: d.id, describe: d
 // Preserve the shipped Primer project default verbatim; never forward unknown design-system text as instructions.
 export function designSystemSettingText(value: string, system: DesignSystem): string {
   return system.id === "primer" &&
-    /^(primer|@primer\/react|primer-react)(@[~^]?\d+(?:\.\d+){0,2}(?:-[\w.-]+)?)?$/i.test(value.trim())
+    /^(primer|@primer\/react|primer-react)(@[~^]?\d+(?:\.\d+){0,2}(?:-[\w.-]+)?)?$/i.test(
+      value.trim(),
+    )
     ? value
     : system.id
 }

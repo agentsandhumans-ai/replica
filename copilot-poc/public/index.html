@@ -418,8 +418,14 @@
 
             <div class="sechead">
               <h2>Templates</h2>
-              <label class="ds-choice">Design system
-                <select id="designsystem" class="search" aria-label="Design system for new prototypes" disabled></select>
+              <label class="ds-choice"
+                >Design system
+                <select
+                  id="designsystem"
+                  class="search"
+                  aria-label="Design system for new prototypes"
+                  disabled
+                ></select>
               </label>
               <a class="faint" id="tplarchivedlink" href="#/settings/templates" hidden></a
               ><span class="faint" id="tplcount"></span
@@ -674,8 +680,8 @@
             >
             <a class="snav" href="#/settings/design-systems" data-set="design-systems"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
-                <path fill="currentColor" d="M2 2h5v5H2zm7 0h5v5H9zM2 9h5v5H2zm7 0h5v5H9z" />
-              </svg>Design systems</a
+                <path fill="currentColor" d="M2 2h5v5H2zm7 0h5v5H9zM2 9h5v5H2zm7 0h5v5H9z" /></svg
+              >Design systems</a
             >
             <a class="snav" href="#/settings/templates" data-set="templates"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -792,12 +798,15 @@
             <section id="set-design-systems" hidden>
               <h2 class="sh">Design systems</h2>
               <p class="muted">
-                Choose the default for new prototypes and template previews. Existing prototypes keep
-                their saved design system. This changes the prototype, not the Replica interface.
+                Choose the default for new prototypes and template previews. Existing prototypes
+                keep their saved design system. This changes the prototype, not the Replica
+                interface.
               </p>
               <p id="designsystemstatus" role="status" tabindex="-1"></p>
               <div id="designsystemcards" class="designsystemcards"></div>
-              <p class="muted">These are built-in preview adapters, not native component libraries.</p>
+              <p class="muted">
+                These are built-in preview adapters, not native component libraries.
+              </p>
             </section>
             <section id="set-templates" hidden>
               <h2 class="sh" id="settplhead" tabindex="-1">Templates</h2>
@@ -811,8 +820,9 @@
                 Restore all default templates
               </button>
               <p class="muted">
-                Replica can't automatically turn a design-system library into templates yet. To add your own, choose
-                Import image on the Create page and upload a screenshot of each screen.
+                Replica can't automatically turn a design-system library into templates yet. To add
+                your own, choose Import image on the Create page and upload a screenshot of each
+                screen.
                 <a
                   href="https://agentsandhumans-ai.github.io/replica/copilot/#templates"
                   target="_blank"

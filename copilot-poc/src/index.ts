@@ -1103,7 +1103,10 @@ export default {
       const stored = await env.PREVIEWS.get(shortPreview[1])
       const index = await env.ASSETS.fetch(new Request(new URL("/preview/", url.origin), request))
       // The short link is one directory deeper than /preview/. Keep local assets relative without a base tag.
-      let html = (await index.text()).replace(/((?:src|href)=")(?![a-z]+:|\/|#)([^"]+)"/gi, '$1../$2"')
+      let html = (await index.text()).replace(
+        /((?:src|href)=")(?![a-z]+:|\/|#)([^"]+)"/gi,
+        '$1../$2"',
+      )
       if (stored) {
         const attr = stored
           .replace(/&/g, "&amp;")
@@ -3702,7 +3705,9 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("lenses", out)
     return out
   }
-  private async customFrom(storage: Pick<DurableObjectStorage, "get" | "put">): Promise<CustomItem[]> {
+  private async customFrom(
+    storage: Pick<DurableObjectStorage, "get" | "put">,
+  ): Promise<CustomItem[]> {
     const stored = await storage.get<CustomItem[]>("customize")
     if (!stored) return DEFAULT_CUSTOM
     // NODE_VERSION and PREVIEW described a runtime prototypes don't have; drop them from saved setups.
@@ -4437,7 +4442,10 @@ function defaultsPrompt(items: CustomItem[], selected?: DesignSystem): string {
     on.push({ id: "e-ds-effective", kind: "env", name: "DESIGN_SYSTEM", text: system.id, on: true })
   return on.length
     ? `\n\nProject defaults (use them for sample data, wording, formats and components):\n${on
-        .map((i) => `- ${i.name}=${i.name === "DESIGN_SYSTEM" ? designSystemSettingText(i.text, system) : i.text}`)
+        .map(
+          (i) =>
+            `- ${i.name}=${i.name === "DESIGN_SYSTEM" ? designSystemSettingText(i.text, system) : i.text}`,
+        )
         .join("\n")
         .slice(0, 1600)}`
     : ""

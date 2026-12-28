@@ -56,7 +56,8 @@
   --wf-c: #fff1f1;
   --wf-c-strong: #a2191f;
 }
-:root[data-color-mode="dark"][data-design-system="carbon"], :root[data-color-mode="dark"] [data-design-system="carbon"] {
+:root[data-color-mode="dark"][data-design-system="carbon"],
+:root[data-color-mode="dark"] [data-design-system="carbon"] {
   --bgColor-default: #161616;
   --bgColor-muted: #262626;
   --bgColor-inset: #262626;
@@ -110,7 +111,8 @@
   --wf-c-strong: #ff8389;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-color-mode="light"])[data-design-system="carbon"], :root:not([data-theme="light"]):not([data-color-mode="light"]) [data-design-system="carbon"] {
+  :root:not([data-theme="light"]):not([data-color-mode="light"])[data-design-system="carbon"],
+  :root:not([data-theme="light"]):not([data-color-mode="light"]) [data-design-system="carbon"] {
     --bgColor-default: #161616;
     --bgColor-muted: #262626;
     --bgColor-inset: #262626;
@@ -217,7 +219,8 @@
   --wf-c: #fce8ef;
   --wf-c-strong: #a50078;
 }
-:root[data-color-mode="dark"][data-design-system="slds2"], :root[data-color-mode="dark"] [data-design-system="slds2"] {
+:root[data-color-mode="dark"][data-design-system="slds2"],
+:root[data-color-mode="dark"] [data-design-system="slds2"] {
   --bgColor-default: #242424;
   --bgColor-muted: #333333;
   --bgColor-inset: #1b1b1b;
@@ -271,7 +274,8 @@
   --wf-c-strong: #ff9fd2;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-color-mode="light"])[data-design-system="slds2"], :root:not([data-theme="light"]):not([data-color-mode="light"]) [data-design-system="slds2"] {
+  :root:not([data-theme="light"]):not([data-color-mode="light"])[data-design-system="slds2"],
+  :root:not([data-theme="light"]):not([data-color-mode="light"]) [data-design-system="slds2"] {
     --bgColor-default: #242424;
     --bgColor-muted: #333333;
     --bgColor-inset: #1b1b1b;
@@ -327,19 +331,56 @@
 }
 
 /* Only the generated preview and template art change, not Replica's own controls. */
-[data-design-system="carbon"] :is(.art,.mark,.search,.iconbtn,.navitem,.btn,.banner,.metrics,.metric,.seg,.seg button,.panel,.label,.wf-b,.wf-btn,.wf-input,.wf-card,.wf-pill,.wf-l) {
+[data-design-system="carbon"]
+  :is(
+    .art,
+    .mark,
+    .search,
+    .iconbtn,
+    .navitem,
+    .btn,
+    .banner,
+    .metrics,
+    .metric,
+    .seg,
+    .seg button,
+    .panel,
+    .label,
+    .wf-b,
+    .wf-btn,
+    .wf-input,
+    .wf-card,
+    .wf-pill,
+    .wf-l
+  ) {
   border-radius: 0;
 }
-[data-design-system="carbon"] :is(.wf-b,.wf-btn,.wf-input,.wf-card,.wf-pill,.wf-l),
-[data-design-system="carbon"].wf :is(.wf-b,.wf-btn,.wf-input,.wf-card,.wf-pill,.wf-l) {
+[data-design-system="carbon"] :is(.wf-b, .wf-btn, .wf-input, .wf-card, .wf-pill, .wf-l),
+[data-design-system="carbon"].wf :is(.wf-b, .wf-btn, .wf-input, .wf-card, .wf-pill, .wf-l) {
   border-radius: 0;
 }
-:root[data-design-system="carbon"] .appbar { border-bottom: 1px solid var(--borderColor-default); }
-:root[data-design-system="carbon"] .btn { min-height: 40px; }
-:root[data-design-system="carbon"] main#page h1 { font-weight: 400; }
-[data-design-system="slds2"] :is(.wf-b,.wf-card),
-[data-design-system="slds2"].wf :is(.wf-b,.wf-card) { border-radius: 0.85em; }
-[data-design-system="slds2"] :is(.wf-btn,.wf-input) { border-radius: 1em; }
-:root[data-design-system="slds2"] :is(.btn,.iconbtn) { border-radius: 999px; }
-:root[data-design-system="slds2"] .appbar { border-bottom: 2px solid var(--borderColor-accent-emphasis); }
-:root[data-design-system="slds2"] .app { background: var(--bgColor-muted); }
+:root[data-design-system="carbon"] .appbar {
+  border-bottom: 1px solid var(--borderColor-default);
+}
+:root[data-design-system="carbon"] .btn {
+  min-height: 40px;
+}
+:root[data-design-system="carbon"] main#page h1 {
+  font-weight: 400;
+}
+[data-design-system="slds2"] :is(.wf-b, .wf-card),
+[data-design-system="slds2"].wf :is(.wf-b, .wf-card) {
+  border-radius: 0.85em;
+}
+[data-design-system="slds2"] :is(.wf-btn, .wf-input) {
+  border-radius: 1em;
+}
+:root[data-design-system="slds2"] :is(.btn, .iconbtn) {
+  border-radius: 999px;
+}
+:root[data-design-system="slds2"] .appbar {
+  border-bottom: 2px solid var(--borderColor-accent-emphasis);
+}
+:root[data-design-system="slds2"] .app {
+  background: var(--bgColor-muted);
+}

@@ -17,22 +17,39 @@
       docs: "https://carbondesignsystem.com/",
       icons: "carbon-compatible",
       captions: {
-        PageHeader: "UI shell / page heading", NavList: "Side navigation", DataTable: "Data table",
-        UnderlineNav: "Tabs", FormControl: "Text input / form", ProgressBar: "Progress indicator",
-        SegmentedControl: "Content switcher", TreeView: "Tree view", ActionList: "Structured list",
+        PageHeader: "UI shell / page heading",
+        NavList: "Side navigation",
+        DataTable: "Data table",
+        UnderlineNav: "Tabs",
+        FormControl: "Text input / form",
+        ProgressBar: "Progress indicator",
+        SegmentedControl: "Content switcher",
+        TreeView: "Tree view",
+        ActionList: "Structured list",
       },
     },
     {
       id: "slds2",
       name: "SLDS 2",
       describe: "Salesforce Lightning Design System 2",
-      packages: ["slds", "slds2", "@salesforce-ux/design-system", "@salesforce/design-system-react"],
+      packages: [
+        "slds",
+        "slds2",
+        "@salesforce-ux/design-system",
+        "@salesforce/design-system-react",
+      ],
       docs: "https://www.lightningdesignsystem.com/",
       icons: "slds-compatible",
       captions: {
-        PageHeader: "Page header", NavList: "Vertical navigation", DataTable: "Data table",
-        UnderlineNav: "Tabs", FormControl: "Form element", ProgressBar: "Progress indicator",
-        SegmentedControl: "Button group", TreeView: "Tree", ActionList: "List",
+        PageHeader: "Page header",
+        NavList: "Vertical navigation",
+        DataTable: "Data table",
+        UnderlineNav: "Tabs",
+        FormControl: "Form element",
+        ProgressBar: "Progress indicator",
+        SegmentedControl: "Button group",
+        TreeView: "Tree",
+        ActionList: "List",
       },
     },
   ]
@@ -44,11 +61,15 @@
     return systems.find((d) => d.id === wanted || d.packages.includes(pkg)) || systems[0]
   }
   const fromCustom = (items) =>
-    resolve(Array.isArray(items) ? items.find((i) => i?.on && i.kind === "env" && i.name === "DESIGN_SYSTEM")?.text : undefined)
+    resolve(
+      Array.isArray(items)
+        ? items.find((i) => i?.on && i.kind === "env" && i.name === "DESIGN_SYSTEM")?.text
+        : undefined,
+    )
   const withSelection = (items, id) => {
     const index = items.findIndex((i) => i.kind === "env" && i.name === "DESIGN_SYSTEM")
     const text = resolve(id).id
-    if (index >= 0) return items.map((i, n) => n === index ? { ...i, on: true, text } : i)
+    if (index >= 0) return items.map((i, n) => (n === index ? { ...i, on: true, text } : i))
     // Keep IDs unique even if a user-created item uses the default's original ID.
     let idForItem = "e-ds"
     for (let n = 1; items.some((i) => i.id === idForItem); n++) idForItem = "e-ds-" + n
@@ -58,5 +79,11 @@
     const captions = resolve(id).captions
     return captions && Object.hasOwn(captions, caption) ? captions[caption] : caption
   }
-  globalThis.REPLICA_DESIGN_SYSTEMS = { systems, resolve, fromCustom, withSelection, templateCaption }
+  globalThis.REPLICA_DESIGN_SYSTEMS = {
+    systems,
+    resolve,
+    fromCustom,
+    withSelection,
+    templateCaption,
+  }
 })()
