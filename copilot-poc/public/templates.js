@@ -1,5 +1,5 @@
 // The templates that ship with the standard version. Each is a low-fidelity layout: grey blocks on a CSS grid,
-// named after the Primer React component that fills them. The same definition draws the small card thumbnail and
+// named after the corresponding component for the selected preview adapter. The same definition draws the small card thumbnail and
 // the full-size starter in the preview, so nobody starts from a blank canvas, and Copilot is told the layout too.
 ;(function () {
   const TEMPLATES = globalThis.REPLICA_TEMPLATE_DATA || []
@@ -257,9 +257,11 @@
     ],
   }
 
-  // Draws a template as a grid of grey blocks. With captions, each block names its Primer component (full size).
-  function wireframe(t, { captions = false } = {}) {
+  // Draws a template as a grid of blocks, with component captions in the selected design system.
+  function wireframe(t, { captions = false, designSystem } = {}) {
     const grid = h("div", `wf${captions ? " wf-captioned" : ""}`)
+    const system = globalThis.REPLICA_DESIGN_SYSTEMS.resolve(designSystem)
+    grid.dataset.designSystem = system.id
     grid.setAttribute("aria-hidden", captions ? "false" : "true")
     grid.style.gridTemplateColumns = t.cols
     grid.style.gridTemplateRows = t.rows
@@ -273,7 +275,8 @@
       ),
     ]
     for (const area of order) {
-      const [kind, caption, count = 4] = t.blocks[area]
+      const [kind, originalCaption, count = 4] = t.blocks[area]
+      const caption = globalThis.REPLICA_DESIGN_SYSTEMS.templateCaption(system.id, originalCaption)
       const block = h(
         "section",
         `wf-b wf-${kind}`,
@@ -290,7 +293,7 @@
     return grid
   }
   // One line for Copilot's brief: the template and the blocks it starts from, in reading order.
-  function layoutLine(t) {
+  function layoutLine(t, designSystem) {
     const order = [
       ...new Set(
         t.areas
@@ -299,7 +302,7 @@
           .filter((a) => a !== "."),
       ),
     ]
-    return `${t.name}: ${order.map((a) => t.blocks[a][1]).join(", ")}`
+    return `${t.name}: ${order.map((a) => globalThis.REPLICA_DESIGN_SYSTEMS.templateCaption(designSystem, t.blocks[a][1])).join(", ")}`
   }
 
   // Auto-named Figma layers ("Group 17394", "Frame 427320736") are shown by what they are instead.
@@ -384,8 +387,9 @@
 
   // A frame imported from Figma, drawn with the same blocks at the positions its layers had (percentages of the frame).
   const COUNTS = { nav: 6, list: 4, cards: 3, table: 4, metrics: 3, text: 3, form: 3 }
-  function outline(boxes, ratio, { captions = false } = {}) {
+  function outline(boxes, ratio, { captions = false, designSystem } = {}) {
     const wrap = h("div", `wf wf-abs${captions ? " wf-captioned" : ""}`)
+    wrap.dataset.designSystem = globalThis.REPLICA_DESIGN_SYSTEMS.resolve(designSystem).id
     wrap.setAttribute("aria-hidden", captions ? "false" : "true")
     if (ratio) wrap.style.setProperty("--wf-ratio", String(ratio))
     for (const b of joinRegions(boxes)) {

@@ -1,5 +1,5 @@
 // Renders the prototype from the state in the URL hash: the starter template, or the first screen Copilot designed.
-// Copilot's screen is data (validated in the container) and goes into text nodes only; icons are constant Octicons.
+// Copilot's screen is data (validated in the container) and goes into text nodes only; icons are trusted local glyphs from the selected adapter.
 ;(function () {
   const h = (tag, cls, ...kids) => {
     const n = document.createElement(tag)
@@ -9,10 +9,11 @@
   }
   const icon = (name, cls = "oct") => {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg")
-    s.setAttribute("viewBox", "0 0 16 16")
+    const glyph = window.replicaDesignIcon(system.id, name)
+    s.setAttribute("viewBox", glyph.viewBox)
     s.setAttribute("aria-hidden", "true")
     s.setAttribute("class", cls)
-    s.innerHTML = (window.OCTICONS || {})[name] || (window.OCTICONS || {}).note || ""
+    s.innerHTML = glyph.markup
     return s
   }
   // A short /preview/p/<hash> link hands the state to the page as a <meta> tag (the Worker read it from KV).
@@ -40,6 +41,9 @@
       }
     }
   }
+  if (!state || typeof state !== "object") state = {}
+  const system = globalThis.REPLICA_DESIGN_SYSTEMS.resolve(state?.designSystem)
+  document.documentElement.dataset.designSystem = system.id
   const page = document.getElementById("page")
   if (!state.built) {
     const t = state.template || {
@@ -67,10 +71,10 @@
         h(
           "div",
           "art art-figma",
-          window.replicaWireOutline(t.outline, t.ratio, { captions: true }),
+          window.replicaWireOutline(t.outline, t.ratio, { captions: true, designSystem: system.id }),
         ),
       )
-    else if (shape) page.append(h("div", "art", window.replicaWireframe(shape, { captions: true })))
+    else if (shape) page.append(h("div", "art", window.replicaWireframe(shape, { captions: true, designSystem: system.id })))
     return
   }
 

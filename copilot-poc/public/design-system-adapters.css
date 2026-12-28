@@ -1,0 +1,345 @@
+/* Replica preview compatibility adapters. Primer remains untouched.
+   Carbon: White / Gray 100 token roles (https://carbondesignsystem.com/guidelines/color/tokens/).
+   SLDS 2: surface, on-surface, border, brand and feedback roles
+   (https://www.lightningdesignsystem.com/2e1ef8501/v/55390/p/98b493-styling-hook-index).
+   These are local preview values; they do not redefine official vendor tokens or import a component framework. */
+[data-design-system="carbon"] {
+  --bgColor-default: #ffffff;
+  --bgColor-muted: #f4f4f4;
+  --bgColor-inset: #f4f4f4;
+  --bgColor-emphasis: #161616;
+  --bgColor-neutral-muted: #e0e0e0;
+  --bgColor-accent-muted: #edf5ff;
+  --bgColor-attention-muted: #fff1c7;
+  --bgColor-success-muted: #defbe6;
+  --fgColor-default: #161616;
+  --fgColor-muted: #525252;
+  --fgColor-onEmphasis: #ffffff;
+  --fgColor-accent: #0043ce;
+  --fgColor-attention: #684e00;
+  --fgColor-danger: #a2191f;
+  --fgColor-done: #6929c4;
+  --fgColor-success: #0e6027;
+  --borderColor-default: #8d8d8d;
+  --borderColor-muted: #c6c6c6;
+  --borderColor-accent-emphasis: #0f62fe;
+  --borderColor-accent-muted: #78a9ff;
+  --borderColor-attention-emphasis: #8e6a00;
+  --borderColor-attention-muted: #f1c21b;
+  --borderColor-danger-emphasis: #da1e28;
+  --borderColor-done-emphasis: #8a3ffc;
+  --borderColor-success-emphasis: #198038;
+  --borderColor-success-muted: #42be65;
+  --button-default-bgColor-rest: #ffffff;
+  --button-default-bgColor-hover: #e8e8e8;
+  --button-default-borderColor-rest: #8d8d8d;
+  --button-default-fgColor-rest: #161616;
+  --button-primary-bgColor-rest: #0f62fe;
+  --button-primary-bgColor-hover: #0353e9;
+  --button-primary-borderColor-rest: #0f62fe;
+  --button-primary-fgColor-rest: #ffffff;
+  --controlTrack-bgColor-rest: #e0e0e0;
+  --focus-outlineColor: #0f62fe;
+  --fontStack-sansSerif: "IBM Plex Sans", Arial, sans-serif;
+  --fontStack-monospace: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --shadow-resting-small: none;
+  --text-title-size-medium: 1.25rem;
+  --data-blue-color-emphasis: #0f62fe;
+  --data-orange-color-emphasis: #b28600;
+  --data-purple-color-emphasis: #6929c4;
+  --data-green-color-emphasis: #198038;
+  --data-pink-color-emphasis: #9f1853;
+  --wf-a: #edf5ff;
+  --wf-a-strong: #0f62fe;
+  --wf-b: #defbe6;
+  --wf-b-strong: #198038;
+  --wf-c: #fff1f1;
+  --wf-c-strong: #a2191f;
+}
+:root[data-color-mode="dark"][data-design-system="carbon"], :root[data-color-mode="dark"] [data-design-system="carbon"] {
+  --bgColor-default: #161616;
+  --bgColor-muted: #262626;
+  --bgColor-inset: #262626;
+  --bgColor-emphasis: #f4f4f4;
+  --bgColor-neutral-muted: #393939;
+  --bgColor-accent-muted: #002d9c;
+  --bgColor-attention-muted: #3d2b00;
+  --bgColor-success-muted: #044317;
+  --fgColor-default: #f4f4f4;
+  --fgColor-muted: #c6c6c6;
+  --fgColor-onEmphasis: #161616;
+  --fgColor-accent: #a6c8ff;
+  --fgColor-attention: #f1c21b;
+  --fgColor-danger: #ffb3b8;
+  --fgColor-done: #d4bbff;
+  --fgColor-success: #a7f0ba;
+  --borderColor-default: #6f6f6f;
+  --borderColor-muted: #525252;
+  --borderColor-accent-emphasis: #78a9ff;
+  --borderColor-accent-muted: #4589ff;
+  --borderColor-attention-emphasis: #f1c21b;
+  --borderColor-attention-muted: #8e6a00;
+  --borderColor-danger-emphasis: #ff8389;
+  --borderColor-done-emphasis: #be95ff;
+  --borderColor-success-emphasis: #42be65;
+  --borderColor-success-muted: #198038;
+  --button-default-bgColor-rest: #262626;
+  --button-default-bgColor-hover: #393939;
+  --button-default-borderColor-rest: #8d8d8d;
+  --button-default-fgColor-rest: #f4f4f4;
+  --button-primary-bgColor-rest: #0f62fe;
+  --button-primary-bgColor-hover: #0353e9;
+  --button-primary-borderColor-rest: #0f62fe;
+  --button-primary-fgColor-rest: #ffffff;
+  --controlTrack-bgColor-rest: #393939;
+  --focus-outlineColor: #ffffff;
+  --fontStack-sansSerif: "IBM Plex Sans", Arial, sans-serif;
+  --fontStack-monospace: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --shadow-resting-small: none;
+  --text-title-size-medium: 1.25rem;
+  --data-blue-color-emphasis: #78a9ff;
+  --data-orange-color-emphasis: #f1c21b;
+  --data-purple-color-emphasis: #be95ff;
+  --data-green-color-emphasis: #42be65;
+  --data-pink-color-emphasis: #ff7eb6;
+  --wf-a: #002d9c;
+  --wf-a-strong: #78a9ff;
+  --wf-b: #044317;
+  --wf-b-strong: #42be65;
+  --wf-c: #3d252d;
+  --wf-c-strong: #ff8389;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-color-mode="light"])[data-design-system="carbon"], :root:not([data-theme="light"]):not([data-color-mode="light"]) [data-design-system="carbon"] {
+    --bgColor-default: #161616;
+    --bgColor-muted: #262626;
+    --bgColor-inset: #262626;
+    --bgColor-emphasis: #f4f4f4;
+    --bgColor-neutral-muted: #393939;
+    --bgColor-accent-muted: #002d9c;
+    --bgColor-attention-muted: #3d2b00;
+    --bgColor-success-muted: #044317;
+    --fgColor-default: #f4f4f4;
+    --fgColor-muted: #c6c6c6;
+    --fgColor-onEmphasis: #161616;
+    --fgColor-accent: #a6c8ff;
+    --fgColor-attention: #f1c21b;
+    --fgColor-danger: #ffb3b8;
+    --fgColor-done: #d4bbff;
+    --fgColor-success: #a7f0ba;
+    --borderColor-default: #6f6f6f;
+    --borderColor-muted: #525252;
+    --borderColor-accent-emphasis: #78a9ff;
+    --borderColor-accent-muted: #4589ff;
+    --borderColor-attention-emphasis: #f1c21b;
+    --borderColor-attention-muted: #8e6a00;
+    --borderColor-danger-emphasis: #ff8389;
+    --borderColor-done-emphasis: #be95ff;
+    --borderColor-success-emphasis: #42be65;
+    --borderColor-success-muted: #198038;
+    --button-default-bgColor-rest: #262626;
+    --button-default-bgColor-hover: #393939;
+    --button-default-borderColor-rest: #8d8d8d;
+    --button-default-fgColor-rest: #f4f4f4;
+    --button-primary-bgColor-rest: #0f62fe;
+    --button-primary-bgColor-hover: #0353e9;
+    --button-primary-borderColor-rest: #0f62fe;
+    --button-primary-fgColor-rest: #ffffff;
+    --controlTrack-bgColor-rest: #393939;
+    --focus-outlineColor: #ffffff;
+    --fontStack-sansSerif: "IBM Plex Sans", Arial, sans-serif;
+    --fontStack-monospace: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+    --shadow-resting-small: none;
+    --text-title-size-medium: 1.25rem;
+    --data-blue-color-emphasis: #78a9ff;
+    --data-orange-color-emphasis: #f1c21b;
+    --data-purple-color-emphasis: #be95ff;
+    --data-green-color-emphasis: #42be65;
+    --data-pink-color-emphasis: #ff7eb6;
+    --wf-a: #002d9c;
+    --wf-a-strong: #78a9ff;
+    --wf-b: #044317;
+    --wf-b-strong: #42be65;
+    --wf-c: #3d252d;
+    --wf-c-strong: #ff8389;
+  }
+}
+[data-design-system="slds2"] {
+  --bgColor-default: #ffffff;
+  --bgColor-muted: #f3f3f3;
+  --bgColor-inset: #f3f3f3;
+  --bgColor-emphasis: #032d60;
+  --bgColor-neutral-muted: #e5e5e5;
+  --bgColor-accent-muted: #eaf5fe;
+  --bgColor-attention-muted: #fff3d0;
+  --bgColor-success-muted: #e6f6eb;
+  --fgColor-default: #181818;
+  --fgColor-muted: #444444;
+  --fgColor-onEmphasis: #ffffff;
+  --fgColor-accent: #014486;
+  --fgColor-attention: #6f4a00;
+  --fgColor-danger: #ba0517;
+  --fgColor-done: #5a1ba9;
+  --fgColor-success: #194e31;
+  --borderColor-default: #8e8e8e;
+  --borderColor-muted: #c9c9c9;
+  --borderColor-accent-emphasis: #0176d3;
+  --borderColor-accent-muted: #90d0fe;
+  --borderColor-attention-emphasis: #8c4b02;
+  --borderColor-attention-muted: #f9c97a;
+  --borderColor-danger-emphasis: #ba0517;
+  --borderColor-done-emphasis: #7526c6;
+  --borderColor-success-emphasis: #2e844a;
+  --borderColor-success-muted: #7ccf98;
+  --button-default-bgColor-rest: #ffffff;
+  --button-default-bgColor-hover: #f3f3f3;
+  --button-default-borderColor-rest: #747474;
+  --button-default-fgColor-rest: #014486;
+  --button-primary-bgColor-rest: #0176d3;
+  --button-primary-bgColor-hover: #014486;
+  --button-primary-borderColor-rest: #0176d3;
+  --button-primary-fgColor-rest: #ffffff;
+  --controlTrack-bgColor-rest: #e5e5e5;
+  --focus-outlineColor: #0176d3;
+  --fontStack-sansSerif: "Salesforce Sans", Arial, sans-serif;
+  --fontStack-monospace: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --shadow-resting-small: 0 1px 2px #0000001a;
+  --text-title-size-medium: 1.25rem;
+  --data-blue-color-emphasis: #0176d3;
+  --data-orange-color-emphasis: #b55d00;
+  --data-purple-color-emphasis: #7526c6;
+  --data-green-color-emphasis: #2e844a;
+  --data-pink-color-emphasis: #a50078;
+  --wf-a: #eaf5fe;
+  --wf-a-strong: #0176d3;
+  --wf-b: #e6f6eb;
+  --wf-b-strong: #2e844a;
+  --wf-c: #fce8ef;
+  --wf-c-strong: #a50078;
+}
+:root[data-color-mode="dark"][data-design-system="slds2"], :root[data-color-mode="dark"] [data-design-system="slds2"] {
+  --bgColor-default: #242424;
+  --bgColor-muted: #333333;
+  --bgColor-inset: #1b1b1b;
+  --bgColor-emphasis: #e5e5e5;
+  --bgColor-neutral-muted: #454545;
+  --bgColor-accent-muted: #032d60;
+  --bgColor-attention-muted: #493600;
+  --bgColor-success-muted: #183c29;
+  --fgColor-default: #ffffff;
+  --fgColor-muted: #c9c9c9;
+  --fgColor-onEmphasis: #181818;
+  --fgColor-accent: #90d0fe;
+  --fgColor-attention: #f9c97a;
+  --fgColor-danger: #ff9a9a;
+  --fgColor-done: #d7b5ff;
+  --fgColor-success: #9dd8ab;
+  --borderColor-default: #8e8e8e;
+  --borderColor-muted: #595959;
+  --borderColor-accent-emphasis: #90d0fe;
+  --borderColor-accent-muted: #0176d3;
+  --borderColor-attention-emphasis: #f9c97a;
+  --borderColor-attention-muted: #a46a23;
+  --borderColor-danger-emphasis: #ff9a9a;
+  --borderColor-done-emphasis: #d7b5ff;
+  --borderColor-success-emphasis: #7ccf98;
+  --borderColor-success-muted: #2e844a;
+  --button-default-bgColor-rest: #333333;
+  --button-default-bgColor-hover: #454545;
+  --button-default-borderColor-rest: #8e8e8e;
+  --button-default-fgColor-rest: #ffffff;
+  --button-primary-bgColor-rest: #0176d3;
+  --button-primary-bgColor-hover: #014486;
+  --button-primary-borderColor-rest: #0176d3;
+  --button-primary-fgColor-rest: #ffffff;
+  --controlTrack-bgColor-rest: #454545;
+  --focus-outlineColor: #90d0fe;
+  --fontStack-sansSerif: "Salesforce Sans", Arial, sans-serif;
+  --fontStack-monospace: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --shadow-resting-small: 0 1px 2px #00000066;
+  --text-title-size-medium: 1.25rem;
+  --data-blue-color-emphasis: #90d0fe;
+  --data-orange-color-emphasis: #f9c97a;
+  --data-purple-color-emphasis: #d7b5ff;
+  --data-green-color-emphasis: #7ccf98;
+  --data-pink-color-emphasis: #ff9fd2;
+  --wf-a: #032d60;
+  --wf-a-strong: #90d0fe;
+  --wf-b: #183c29;
+  --wf-b-strong: #7ccf98;
+  --wf-c: #4a2739;
+  --wf-c-strong: #ff9fd2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-color-mode="light"])[data-design-system="slds2"], :root:not([data-theme="light"]):not([data-color-mode="light"]) [data-design-system="slds2"] {
+    --bgColor-default: #242424;
+    --bgColor-muted: #333333;
+    --bgColor-inset: #1b1b1b;
+    --bgColor-emphasis: #e5e5e5;
+    --bgColor-neutral-muted: #454545;
+    --bgColor-accent-muted: #032d60;
+    --bgColor-attention-muted: #493600;
+    --bgColor-success-muted: #183c29;
+    --fgColor-default: #ffffff;
+    --fgColor-muted: #c9c9c9;
+    --fgColor-onEmphasis: #181818;
+    --fgColor-accent: #90d0fe;
+    --fgColor-attention: #f9c97a;
+    --fgColor-danger: #ff9a9a;
+    --fgColor-done: #d7b5ff;
+    --fgColor-success: #9dd8ab;
+    --borderColor-default: #8e8e8e;
+    --borderColor-muted: #595959;
+    --borderColor-accent-emphasis: #90d0fe;
+    --borderColor-accent-muted: #0176d3;
+    --borderColor-attention-emphasis: #f9c97a;
+    --borderColor-attention-muted: #a46a23;
+    --borderColor-danger-emphasis: #ff9a9a;
+    --borderColor-done-emphasis: #d7b5ff;
+    --borderColor-success-emphasis: #7ccf98;
+    --borderColor-success-muted: #2e844a;
+    --button-default-bgColor-rest: #333333;
+    --button-default-bgColor-hover: #454545;
+    --button-default-borderColor-rest: #8e8e8e;
+    --button-default-fgColor-rest: #ffffff;
+    --button-primary-bgColor-rest: #0176d3;
+    --button-primary-bgColor-hover: #014486;
+    --button-primary-borderColor-rest: #0176d3;
+    --button-primary-fgColor-rest: #ffffff;
+    --controlTrack-bgColor-rest: #454545;
+    --focus-outlineColor: #90d0fe;
+    --fontStack-sansSerif: "Salesforce Sans", Arial, sans-serif;
+    --fontStack-monospace: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+    --shadow-resting-small: 0 1px 2px #00000066;
+    --text-title-size-medium: 1.25rem;
+    --data-blue-color-emphasis: #90d0fe;
+    --data-orange-color-emphasis: #f9c97a;
+    --data-purple-color-emphasis: #d7b5ff;
+    --data-green-color-emphasis: #7ccf98;
+    --data-pink-color-emphasis: #ff9fd2;
+    --wf-a: #032d60;
+    --wf-a-strong: #90d0fe;
+    --wf-b: #183c29;
+    --wf-b-strong: #7ccf98;
+    --wf-c: #4a2739;
+    --wf-c-strong: #ff9fd2;
+  }
+}
+
+/* Only the generated preview and template art change, not Replica's own controls. */
+[data-design-system="carbon"] :is(.art,.mark,.search,.iconbtn,.navitem,.btn,.banner,.metrics,.metric,.seg,.seg button,.panel,.label,.wf-b,.wf-btn,.wf-input,.wf-card,.wf-pill,.wf-l) {
+  border-radius: 0;
+}
+[data-design-system="carbon"] :is(.wf-b,.wf-btn,.wf-input,.wf-card,.wf-pill,.wf-l),
+[data-design-system="carbon"].wf :is(.wf-b,.wf-btn,.wf-input,.wf-card,.wf-pill,.wf-l) {
+  border-radius: 0;
+}
+:root[data-design-system="carbon"] .appbar { border-bottom: 1px solid var(--borderColor-default); }
+:root[data-design-system="carbon"] .btn { min-height: 40px; }
+:root[data-design-system="carbon"] main#page h1 { font-weight: 400; }
+[data-design-system="slds2"] :is(.wf-b,.wf-card),
+[data-design-system="slds2"].wf :is(.wf-b,.wf-card) { border-radius: 0.85em; }
+[data-design-system="slds2"] :is(.wf-btn,.wf-input) { border-radius: 1em; }
+:root[data-design-system="slds2"] :is(.btn,.iconbtn) { border-radius: 999px; }
+:root[data-design-system="slds2"] .appbar { border-bottom: 2px solid var(--borderColor-accent-emphasis); }
+:root[data-design-system="slds2"] .app { background: var(--bgColor-muted); }
