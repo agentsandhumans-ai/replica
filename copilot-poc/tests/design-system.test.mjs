@@ -9,6 +9,7 @@ import {
   DESIGN_SYSTEMS,
   designSystemFor,
   designSystemPayload,
+  stampDesignSystem,
 } from "../src/design-system.ts"
 import {
   DEFAULT_DESIGN_SYSTEM as CONTAINER_DEFAULT,
@@ -32,6 +33,12 @@ test("the DESIGN_SYSTEM project default picks the design system", () => {
     "primer-react",
   ])
     assert.equal(designSystemFor(value).id, "primer", value)
+  for (const value of [
+    "agents-and-humans",
+    "@agentsandhumans/patterns-ui@1.2.0",
+    "Agents-And-Humans",
+  ])
+    assert.equal(designSystemFor(value).id, "agents-and-humans", value)
   // Anything Replica doesn't know yet leaves Primer, as before this setting existed.
   for (const value of ["", "   ", "material-ui@6", "fluent", undefined, null, 37])
     assert.equal(designSystemFor(value), DEFAULT_DESIGN_SYSTEM, String(value))
@@ -78,4 +85,37 @@ test("the screen prompts name the design system only through the setting", () =>
     assert.ok(server.includes(`inDesignSystem(${prompt}, designSystem)`), prompt)
   // Both screen asks from the Worker send it.
   assert.equal(read("src/index.ts").match(/designSystem: designSystemPayload\(/g)?.length, 2)
+})
+
+test("a built screen says which design system it was designed in, unless it's Primer", () => {
+  const ah = designSystemFor("agents-and-humans")
+  const screen = { app: "Ledger", nav: [] }
+  assert.deepEqual(stampDesignSystem(screen, ah), { ...screen, designSystem: "agents-and-humans" })
+  // Back to Primer: the stamp goes, and the screen is what it always was.
+  assert.deepEqual(
+    stampDesignSystem({ ...screen, designSystem: "agents-and-humans" }, DEFAULT_DESIGN_SYSTEM),
+    screen,
+  )
+})
+
+test("each theme draws every Primer colour the preview reads, in light and dark", () => {
+  const preview = read("public/preview/preview.css")
+  const used = [...new Set(preview.match(/var\(--[\w-]+/g).map((v) => v.slice(4)))]
+  // Values the preview keeps from Primer whatever the design system: its own sizes, shadows and title size.
+  const kept = new Set(["--h", "--wf-ratio", "--text-title-size-medium", "--shadow-resting-small"])
+  const html = read("public/preview/index.html")
+  const js = read("public/preview/preview.js")
+  for (const d of DESIGN_SYSTEMS.filter((x) => x.theme)) {
+    assert.ok(html.includes(`href="themes/${d.theme}.css"`), `${d.id}: stylesheet not loaded`)
+    assert.ok(js.includes(`"${d.theme}"`), `${d.id}: not in DESIGN_THEMES`)
+    const css = read(`public/preview/themes/${d.theme}.css`)
+    const blocks = css.split(/\n(?=html\[|@media)/).filter((b) => b.includes("--"))
+    assert.equal(blocks.length, 3, `${d.id}: light, dark and dark-by-system blocks`)
+    const [light, ...darks] = blocks
+    for (const name of used.filter((n) => !kept.has(n))) {
+      assert.ok(light.includes(`${name}:`), `${d.id} light: ${name}`)
+      if (!name.startsWith("--fontStack"))
+        for (const dark of darks) assert.ok(dark.includes(`${name}:`), `${d.id} dark: ${name}`)
+    }
+  }
 })

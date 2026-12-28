@@ -12,7 +12,12 @@ import {
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import { withRecovery } from "./seat-recovery"
-import { designSystemFor, designSystemPayload, type DesignSystem } from "./design-system"
+import {
+  designSystemFor,
+  designSystemPayload,
+  stampDesignSystem,
+  type DesignSystem,
+} from "./design-system"
 import {
   CHANNEL_TYPES,
   TIDY_MAX,
@@ -2491,6 +2496,7 @@ export class CopilotSeat extends Container<Env> {
       (await this.learningsPrompt())
     // Copilot also sees the design itself: the Figma frame's picture or the imported image.
     const image = await this.getFigmaImage(t.imageId)
+    const designSystem = await this.designSystem()
     const reply = await this.copilotFetch(
       new Request("https://seat/screen", {
         method: "POST",
@@ -2498,7 +2504,7 @@ export class CopilotSeat extends Container<Env> {
         body: JSON.stringify({
           brief: brief.slice(0, 7500),
           plan: null,
-          designSystem: designSystemPayload(await this.designSystem()),
+          designSystem: designSystemPayload(designSystem),
           ...(figmaFrameFor(t) ? { figma: figmaFrameFor(t) } : {}),
           ...(t.screen ? { current: t.screen, change } : change ? { change } : {}),
           ...(image ? { image } : {}),
@@ -2507,7 +2513,7 @@ export class CopilotSeat extends Container<Env> {
       8080,
     )
     if (!reply.ok) return new Response(reply.body, reply)
-    const screen = (await reply.json()) as Record<string, unknown>
+    const screen = stampDesignSystem((await reply.json()) as Record<string, unknown>, designSystem)
     const saved = await this.patchFigmaTemplate(id, (x) => {
       if (x.screen)
         x.history = [
@@ -3749,6 +3755,7 @@ export class CopilotSeat extends Container<Env> {
       const designImage = session.figma?.imageId
         ? await this.getFigmaImage(session.figma.imageId)
         : null
+      const designSystem = await this.designSystem()
       const setup = await this.teamSetup(
         (session as { repo?: string }).repo,
         planned?.lenses ?? ["Product"],
@@ -3762,7 +3769,7 @@ export class CopilotSeat extends Container<Env> {
             brief,
             team: [setup.text, setup.use].filter(Boolean).join("\n\n"),
             plan,
-            designSystem: designSystemPayload(await this.designSystem()),
+            designSystem: designSystemPayload(designSystem),
             ...((session as { figmaFrame?: unknown }).figmaFrame
               ? { figma: (session as { figmaFrame?: unknown }).figmaFrame }
               : {}),
@@ -3781,7 +3788,8 @@ export class CopilotSeat extends Container<Env> {
         8080,
       )
       if (!reply.ok) return new Response(reply.body, reply)
-      const { applied, ...screen } = (await reply.json()) as Record<string, unknown>
+      const { applied, ...built } = (await reply.json()) as Record<string, unknown>
+      const screen = stampDesignSystem(built, designSystem)
       session.screen = screen
       session.builtAt = Date.now()
       session.buildSetup = { receipt: receiptOf(setup, applied) }

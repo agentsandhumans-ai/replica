@@ -20,6 +20,8 @@
   // redirect) decodes the fragment once, encodeURIComponent's %25 turns back into a bare % and
   // decodeURIComponent throws on it; the hash is then already-decoded JSON, so parse it as-is rather than
   // silently showing the starter.
+  // Design systems whose colours the preview can draw; keep in step with src/design-system.ts.
+  const DESIGN_THEMES = ["agents-and-humans"]
   let state = {}
   const injected = document.querySelector('meta[name="preview-state"]')
   if (injected && injected.content) {
@@ -40,6 +42,9 @@
       }
     }
   }
+  // A screen designed in another design system draws in its colours (themes/*.css); Primer needs nothing.
+  if (DESIGN_THEMES.includes(state.screen?.designSystem))
+    document.documentElement.dataset.designSystem = state.screen.designSystem
   const page = document.getElementById("page")
   if (!state.built) {
     const t = state.template || {

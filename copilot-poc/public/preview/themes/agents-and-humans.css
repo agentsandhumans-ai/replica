@@ -1,0 +1,138 @@
+/* The preview in the Agents & Humans design system: the Primer values the preview reads, set to Agents & Humans
+   colours and type. Every value comes from shared/patterns-ui/src/tokens.css or site/src/styles/global.css in
+   agentsandhumans-ai/future-of-work-main; the comment after each names its source. Only screens stamped with
+   designSystem "agents-and-humans" use it (preview.js). tests/design-system.test.mjs checks that every Primer value
+   the preview reads is set here, in light and in dark. Icons stay Octicons. */
+
+html[data-design-system="agents-and-humans"][data-color-mode] {
+  --fontStack-sansSerif: system-ui, sans-serif; /* --ah-font */
+  --fontStack-monospace: ui-monospace, "DM Mono", monospace; /* --ah-mono */
+
+  --fgColor-default: #0d0d0f; /* --ah-ink */
+  --fgColor-muted: #4a4a52; /* --ah-ink-2 */
+  --fgColor-onEmphasis: #ffffff; /* --accent-ink */
+  --fgColor-accent: #5b4ecb; /* --actor-human-accent */
+  --fgColor-done: #5b4ecb; /* --actor-human-accent */
+  --fgColor-success: #0a7559; /* --actor-agent-text */
+  --fgColor-attention: #a1542a; /* --ah-warn */
+  --fgColor-danger: #a1542a; /* --ah-warn: the system has no separate red */
+
+  --bgColor-default: #ffffff; /* --ah-bg */
+  --bgColor-muted: #f5f5f2; /* --bg */
+  --bgColor-inset: #f5f5f2; /* --bg */
+  --bgColor-neutral-muted: rgba(13, 13, 15, 0.09); /* --line */
+  --bgColor-emphasis: #0d0d0f; /* --accent */
+  --bgColor-accent-muted: #eeeaf6; /* --chip */
+  --bgColor-success-muted: #f0f5f3; /* --actor-agent-surface */
+  --bgColor-attention-muted: #fdf3ea; /* --warn-bg */
+
+  --borderColor-default: rgba(13, 13, 15, 0.12); /* --ah-line */
+  --borderColor-muted: rgba(13, 13, 15, 0.09); /* --line */
+  --borderColor-accent-emphasis: #5b4ecb; /* --actor-human-accent */
+  --borderColor-accent-muted: #eeeaf6; /* --chip */
+  --borderColor-success-emphasis: #0f8f6f; /* --actor-agent-accent */
+  --borderColor-success-muted: #f0f5f3; /* --actor-agent-surface */
+  --borderColor-attention-emphasis: #a1542a; /* --ah-warn */
+  --borderColor-attention-muted: #fdf3ea; /* --warn-bg */
+  --borderColor-danger-emphasis: #a1542a; /* --ah-warn */
+  --borderColor-done-emphasis: #5b4ecb; /* --actor-human-accent */
+
+  --focus-outlineColor: #5b4ecb; /* --actor-human-accent */
+  --controlTrack-bgColor-rest: rgba(13, 13, 15, 0.12); /* --ah-line */
+
+  /* Buttons follow .ah-lib-btn: primary in the human accent, default on the card with a line border. */
+  --button-primary-bgColor-rest: #5b4ecb; /* --actor-human-accent */
+  --button-primary-bgColor-hover: #5b4ecb; /* --actor-human-accent */
+  --button-primary-borderColor-rest: #5b4ecb; /* --actor-human-accent */
+  --button-primary-fgColor-rest: #ffffff; /* .ah-lib-btn primary text */
+  --button-default-bgColor-rest: #ffffff; /* --ah-bg */
+  --button-default-bgColor-hover: #f6f4ef; /* --actor-human-surface */
+  --button-default-borderColor-rest: rgba(13, 13, 15, 0.12); /* --ah-line */
+  --button-default-fgColor-rest: #0d0d0f; /* --ah-ink */
+}
+
+/* Dark: the same roles from the [data-theme="dark"] values. */
+html[data-design-system="agents-and-humans"][data-color-mode="dark"] {
+  --fgColor-default: #e9f0ea; /* --ah-ink */
+  --fgColor-muted: #93a099; /* --ah-ink-2 */
+  --fgColor-onEmphasis: #06120c; /* --accent-ink */
+  --fgColor-accent: #a99cff; /* --actor-human-accent */
+  --fgColor-done: #a99cff; /* --actor-human-accent */
+  --fgColor-success: #6ff2b4; /* --actor-agent-text */
+  --fgColor-attention: #e0764f; /* --ah-warn */
+  --fgColor-danger: #e0764f; /* --ah-warn */
+
+  --bgColor-default: #101216; /* --ah-bg */
+  --bgColor-muted: #0b0c0e; /* --bg */
+  --bgColor-inset: #0b0c0e; /* --bg */
+  --bgColor-neutral-muted: rgba(160, 255, 200, 0.14); /* --line */
+  --bgColor-emphasis: #6ff2b4; /* --accent */
+  --bgColor-accent-muted: rgba(120, 255, 190, 0.1); /* --chip */
+  --bgColor-success-muted: #0f1714; /* --actor-agent-surface */
+  --bgColor-attention-muted: #fdf3ea; /* --warn-bg (the site keeps it in dark) */
+
+  --borderColor-default: rgba(160, 255, 200, 0.16); /* --ah-line */
+  --borderColor-muted: rgba(160, 255, 200, 0.14); /* --line */
+  --borderColor-accent-emphasis: #a99cff; /* --actor-human-accent */
+  --borderColor-accent-muted: rgba(120, 255, 190, 0.1); /* --chip */
+  --borderColor-success-emphasis: #6ff2b4; /* --actor-agent-accent */
+  --borderColor-success-muted: #0f1714; /* --actor-agent-surface */
+  --borderColor-attention-emphasis: #e0764f; /* --ah-warn */
+  --borderColor-attention-muted: #fdf3ea; /* --warn-bg */
+  --borderColor-danger-emphasis: #e0764f; /* --ah-warn */
+  --borderColor-done-emphasis: #a99cff; /* --actor-human-accent */
+
+  --focus-outlineColor: #a99cff; /* --actor-human-accent */
+  --controlTrack-bgColor-rest: rgba(160, 255, 200, 0.16); /* --ah-line */
+
+  --button-primary-bgColor-rest: #a99cff; /* --actor-human-accent */
+  --button-primary-bgColor-hover: #a99cff; /* --actor-human-accent */
+  --button-primary-borderColor-rest: #a99cff; /* --actor-human-accent */
+  /* --accent-ink: white on the light violet is under 3:1, so dark text keeps the label readable */
+  --button-primary-fgColor-rest: #06120c;
+  --button-default-bgColor-rest: #101216; /* --ah-bg */
+  --button-default-bgColor-hover: #16141f; /* --actor-human-surface */
+  --button-default-borderColor-rest: rgba(160, 255, 200, 0.16); /* --ah-line */
+  --button-default-fgColor-rest: #e9f0ea; /* --ah-ink */
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-design-system="agents-and-humans"][data-color-mode="auto"] {
+    --fgColor-default: #e9f0ea;
+    --fgColor-muted: #93a099;
+    --fgColor-onEmphasis: #06120c;
+    --fgColor-accent: #a99cff;
+    --fgColor-done: #a99cff;
+    --fgColor-success: #6ff2b4;
+    --fgColor-attention: #e0764f;
+    --fgColor-danger: #e0764f;
+    --bgColor-default: #101216;
+    --bgColor-muted: #0b0c0e;
+    --bgColor-inset: #0b0c0e;
+    --bgColor-neutral-muted: rgba(160, 255, 200, 0.14);
+    --bgColor-emphasis: #6ff2b4;
+    --bgColor-accent-muted: rgba(120, 255, 190, 0.1);
+    --bgColor-success-muted: #0f1714;
+    --bgColor-attention-muted: #fdf3ea;
+    --borderColor-default: rgba(160, 255, 200, 0.16);
+    --borderColor-muted: rgba(160, 255, 200, 0.14);
+    --borderColor-accent-emphasis: #a99cff;
+    --borderColor-accent-muted: rgba(120, 255, 190, 0.1);
+    --borderColor-success-emphasis: #6ff2b4;
+    --borderColor-success-muted: #0f1714;
+    --borderColor-attention-emphasis: #e0764f;
+    --borderColor-attention-muted: #fdf3ea;
+    --borderColor-danger-emphasis: #e0764f;
+    --borderColor-done-emphasis: #a99cff;
+    --focus-outlineColor: #a99cff;
+    --controlTrack-bgColor-rest: rgba(160, 255, 200, 0.16);
+    --button-primary-bgColor-rest: #a99cff;
+    --button-primary-bgColor-hover: #a99cff;
+    --button-primary-borderColor-rest: #a99cff;
+    --button-primary-fgColor-rest: #06120c;
+    --button-default-bgColor-rest: #101216;
+    --button-default-bgColor-hover: #16141f;
+    --button-default-borderColor-rest: rgba(160, 255, 200, 0.16);
+    --button-default-fgColor-rest: #e9f0ea;
+  }
+}

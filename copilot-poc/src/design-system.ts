@@ -1,6 +1,5 @@
 // The design system Copilot designs in. Copilot writes each screen as data (screen.json), so the design system only
-// decides how the screen is described to Copilot and, later, how the preview draws it. Primer is the only one so far,
-// and it stays the default, so a person who changes nothing sees nothing change. See docs/design-systems.md.
+// decides how the screen is described to Copilot and how the preview draws it. Primer stays the default, so a person who changes nothing sees nothing change. See docs/design-systems.md.
 
 export type DesignSystem = {
   // Stable id, saved nowhere yet; later steps use it to pick the preview's styles and icons.
@@ -13,8 +12,10 @@ export type DesignSystem = {
   packages: string[]
   // Where its components are documented.
   docs: string
-  // The icon set the preview draws Copilot's icon names with.
+  // The icon set the preview draws Copilot's icon names with. Every design system uses Octicons for now.
   icons: string
+  // The preview's stylesheet in public/preview/themes/, or null for Primer's own colours.
+  theme: string | null
 }
 
 export const DESIGN_SYSTEMS: readonly DesignSystem[] = [
@@ -25,6 +26,18 @@ export const DESIGN_SYSTEMS: readonly DesignSystem[] = [
     packages: ["primer-react", "@primer/react"],
     docs: "https://primer.style/product/getting-started/react",
     icons: "octicons",
+    theme: null,
+  },
+  {
+    // Colours and type from the Agents & Humans patterns (shared/patterns-ui/src/tokens.css and the site's
+    // global.css in agentsandhumans-ai/future-of-work-main), drawn by public/preview/themes/agents-and-humans.css.
+    id: "agents-and-humans",
+    name: "Agents & Humans",
+    describe: "the Agents & Humans design system",
+    packages: ["@agentsandhumans/patterns-ui", "agentsandhumans"],
+    docs: "https://agentsandhumans.ai/patterns",
+    icons: "octicons",
+    theme: "agents-and-humans",
   },
 ]
 
@@ -45,3 +58,13 @@ export function designSystemFor(value: unknown): DesignSystem {
 
 // What the container gets with a screen ask: only the words it puts in the prompt.
 export const designSystemPayload = (d: DesignSystem) => ({ id: d.id, describe: d.describe })
+
+// A built screen remembers a design system other than Primer, so the preview (and the screen.json in a pull request)
+// can say which one it was designed in. A Primer screen stays exactly as before.
+export function stampDesignSystem<T extends Record<string, unknown>>(
+  screen: T,
+  d: DesignSystem,
+): T & { designSystem?: string } {
+  const { designSystem: _old, ...rest } = screen as T & { designSystem?: unknown }
+  return (d.theme ? { ...rest, designSystem: d.id } : rest) as T & { designSystem?: string }
+}
