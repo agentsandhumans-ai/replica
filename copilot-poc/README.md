@@ -7,7 +7,7 @@
 
 # Replica · Copilot proof of concept
 
-GitHub Copilot as a prototyping partner, in the browser. Each person signs in with GitHub and Copilot works on
+GitHub Copilot as a prototyping partner, in the browser by Daniel Clark for Agents and Humans. Each person signs in with GitHub and Copilot works on
 **their own Copilot seat**. You describe an idea, Copilot checks the brief through your team's lenses, builds a first
 screen from a low-fidelity template, and opens a pull request when you ask it to. People and agents (Claude Code,
 Codex, Kiro, any MCP client) work in the same conversations.
