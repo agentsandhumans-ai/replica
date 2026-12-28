@@ -1,9 +1,114 @@
+import { randomUUID } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import { prisma } from "../../../integrations/prisma"
 import { findRepositoryIndex } from "."
 
 describe("findRepositoryIndex()", () => {
+  it.each([
+    {
+      name: "uses the chosen template in both themes",
+      screenshots: [
+        "desktop.png",
+        "desktop-dark.png",
+        "templates/gallery-thumbnail/desktop.png",
+        "templates/gallery-thumbnail/desktop-dark.png",
+      ],
+      light: "gallery-desktop",
+      dark: "gallery-desktop-dark",
+    },
+    {
+      name: "does not pair a chosen light template with the dark homepage",
+      screenshots: ["desktop.png", "desktop-dark.png", "templates/gallery-thumbnail/desktop.png"],
+      light: "gallery-desktop",
+      dark: null,
+    },
+    {
+      name: "retains the homepage when there is no chosen light template",
+      screenshots: [
+        "desktop.png",
+        "desktop-dark.png",
+        "templates/gallery-thumbnail/desktop-dark.png",
+        "templates/another-template/desktop.png",
+      ],
+      light: "desktop",
+      dark: "desktop-dark",
+    },
+    {
+      name: "recognizes a chosen light template even without a homepage screenshot",
+      screenshots: ["templates/gallery-thumbnail/desktop.png"],
+      light: "gallery-desktop",
+      dark: null,
+    },
+    {
+      name: "restores the homepage when a newer Build no longer declares the chosen template",
+      screenshots: ["templates/gallery-thumbnail/desktop.png"],
+      nextScreenshots: ["desktop.png", "desktop-dark.png"],
+      light: "desktop",
+      dark: "desktop-dark",
+    },
+  ])(
+    "$name and shows the last Build with a saved screenshot",
+    async ({ screenshots, nextScreenshots = [], light, dark }) => {
+      const repository = await prisma.repository.create({
+        data: { nameWithOwner: "octo/demo", defaultBranch: "main" },
+      })
+      const prototype = await prisma.prototype.create({
+        data: {
+          repositoryId: repository.id,
+          branchName: "proto/demo",
+          name: "Demo",
+          registeredAt: new Date(),
+          startPage: "/checkout",
+        },
+      })
+      for (const [number, paths] of [
+        [1, screenshots],
+        [2, nextScreenshots],
+      ] as const) {
+        await prisma.build.create({
+          data: {
+            prototypeId: prototype.id,
+            number,
+            state: "successful",
+            createdAt: new Date(Date.UTC(2026, 0, number)),
+            artifacts: {
+              create: [
+                {
+                  path: "dist/index.html",
+                  kind: "dist",
+                  byteLength: 10,
+                  storageKey: randomUUID(),
+                },
+                ...paths.map((path) => ({
+                  path: `screenshots/${path}`,
+                  kind: "screenshot" as const,
+                  byteLength: 20,
+                  storageKey: randomUUID(),
+                })),
+              ],
+            },
+          },
+        })
+      }
+
+      const index = await findRepositoryIndex(
+        prisma,
+        repository.id,
+        undefined,
+        null,
+        (_buildId, _repositoryId, _prototypeId, number, target) => `/${number}/${target}`,
+      )
+      expect(index?.prototypes[0]?.latestBuild).toEqual({ number: 2, state: "successful" })
+      const reviewNumber = nextScreenshots.length ? 2 : 1
+      expect(index?.prototypes[0]?.reviewBuild).toEqual({
+        number: reviewNumber,
+        desktopScreenshotUrl: `/${reviewNumber}/${light}`,
+        ...(dark ? { desktopDarkScreenshotUrl: `/${reviewNumber}/${dark}` } : {}),
+      })
+    },
+  )
+
   it("uses the current Build's provider snapshot without inventing a Hub owner", async () => {
     const repository = await prisma.repository.create({
       data: { nameWithOwner: "octo/demo", defaultBranch: "main" },

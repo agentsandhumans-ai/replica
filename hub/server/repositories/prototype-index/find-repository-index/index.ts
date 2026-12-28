@@ -132,25 +132,33 @@ export async function findRepositoryIndex(
                 number: number
                 hasScreenshot: boolean
                 hasDarkScreenshot: boolean
+                isGalleryScreenshot: boolean
               }[]
             >(Prisma.sql`
               SELECT prototypes.id AS "prototypeId", review_build.*,
                 EXISTS (
                   SELECT 1 FROM build_artifacts AS dark
                   WHERE dark.build_id = review_build.id AND dark.kind = 'screenshot'
-                    AND dark.path = 'screenshots/desktop-dark.png'
+                    AND dark.path = CASE WHEN review_build."isGalleryScreenshot"
+                      THEN 'screenshots/templates/gallery-thumbnail/desktop-dark.png'
+                      ELSE 'screenshots/desktop-dark.png' END
                 ) AS "hasDarkScreenshot"
               FROM prototypes
               JOIN LATERAL (
-                SELECT builds.id, builds.number, (screenshot.id IS NOT NULL) AS "hasScreenshot"
+                SELECT builds.id, builds.number,
+                  (gallery.id IS NOT NULL OR screenshot.id IS NOT NULL) AS "hasScreenshot",
+                  (gallery.id IS NOT NULL) AS "isGalleryScreenshot"
                 FROM builds
                 JOIN build_artifacts AS dist
                   ON dist.build_id = builds.id AND dist.path = 'dist/index.html' AND dist.kind = 'dist'
                 LEFT JOIN build_artifacts AS screenshot
                   ON screenshot.build_id = builds.id AND screenshot.path = 'screenshots/desktop.png'
                   AND screenshot.kind = 'screenshot'
+                LEFT JOIN build_artifacts AS gallery
+                  ON gallery.build_id = builds.id AND gallery.kind = 'screenshot'
+                  AND gallery.path = 'screenshots/templates/gallery-thumbnail/desktop.png'
                 WHERE builds.prototype_id = prototypes.id AND builds.state = 'successful'
-                ORDER BY (screenshot.id IS NOT NULL) DESC,
+                ORDER BY (gallery.id IS NOT NULL OR screenshot.id IS NOT NULL) DESC,
                   COALESCE(builds.workflow_created_at, builds.created_at) DESC, builds.number DESC
                 LIMIT 1
               ) AS review_build ON TRUE
@@ -201,13 +209,17 @@ export async function findRepositoryIndex(
     }
     const latestBuild = latestBuilds.get(record.id)
     const preview = previews.get(record.id)
-    function previewUrl(target: "preview" | "desktop" | "desktop-dark") {
+    function previewUrl(target: Parameters<BuildArtifactUrl>[4]) {
       return preview && buildArtifactUrl
         ? buildArtifactUrl(preview.id, record.repositoryId, record.id, preview.number, target)
         : null
     }
-    const desktopScreenshotUrl = preview?.hasScreenshot ? previewUrl("desktop") : null
-    const desktopDarkScreenshotUrl = preview?.hasDarkScreenshot ? previewUrl("desktop-dark") : null
+    const desktopScreenshotUrl = preview?.hasScreenshot
+      ? previewUrl(preview.isGalleryScreenshot ? "gallery-desktop" : "desktop")
+      : null
+    const desktopDarkScreenshotUrl = preview?.hasDarkScreenshot
+      ? previewUrl(preview.isGalleryScreenshot ? "gallery-desktop-dark" : "desktop-dark")
+      : null
     return {
       id: record.id,
       repositoryId: record.repositoryId,

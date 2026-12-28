@@ -1,7 +1,8 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
-import type { BuildScreenshotSize } from "../types.ts"
+import type { BuildScreenshotSize, GalleryScreenshotSize } from "../types.ts"
 
-export type BuildPreviewTarget = "preview" | "template" | BuildScreenshotSize
+export type BuildPreviewTarget =
+  "preview" | "template" | BuildScreenshotSize | GalleryScreenshotSize
 
 export async function findBuildPreviewTarget(
   database: PrismaClient,
@@ -17,7 +18,9 @@ export async function findBuildPreviewTarget(
   const artifactPath =
     input.target === "preview" || input.target === "template"
       ? "dist/index.html"
-      : `screenshots/${input.target}.png`
+      : input.target === "gallery-desktop" || input.target === "gallery-desktop-dark"
+        ? `screenshots/templates/gallery-thumbnail/${input.target.slice("gallery-".length)}.png`
+        : `screenshots/${input.target}.png`
   const artifact = await database.buildArtifact.findFirst({
     where: {
       path: artifactPath,

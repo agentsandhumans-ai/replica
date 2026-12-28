@@ -72,28 +72,35 @@ async function withScreenshotRoute(
 const member = { headers: { cookie: "hub_session=member-session" } }
 
 describe("get()", () => {
-  it("requires an authenticated Hub session before resolving a Build", async () => {
-    const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/desktop`
-    await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
-      const response = await fetch(url)
+  it.each(["desktop", "gallery-desktop"])(
+    "requires an authenticated Hub session for %s",
+    async (size) => {
+      const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/${size}`
+      await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
+        const response = await fetch(url)
 
-      expect(response.status).toBe(401)
-      expect(product.findBuildPreviewTarget).not.toHaveBeenCalled()
-      expect(readBuildArtifact).not.toHaveBeenCalled()
-    })
-  })
+        expect(response.status).toBe(401)
+        expect(product.findBuildPreviewTarget).not.toHaveBeenCalled()
+        expect(readBuildArtifact).not.toHaveBeenCalled()
+      })
+    },
+  )
 
-  it("serves the stored screenshot to members as an isolated private PNG", async () => {
+  it.each([
+    ["desktop", "screenshots/desktop.png"],
+    ["gallery-desktop", "screenshots/templates/gallery-thumbnail/desktop.png"],
+    ["gallery-desktop-dark", "screenshots/templates/gallery-thumbnail/desktop-dark.png"],
+  ])("serves %s to members as an isolated private PNG", async (size, artifactPath) => {
     const repositoryId = randomUUID()
     const prototypeId = randomUUID()
     const buildId = randomUUID()
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
-    const path = `/${repositoryId}/${prototypeId}/42/screenshots/desktop`
+    const path = `/${repositoryId}/${prototypeId}/42/screenshots/${size}`
     await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
       product.findBuildPreviewTarget.mockResolvedValue({
         buildId,
         startPage: "/",
-        artifactPath: "screenshots/desktop.png",
+        artifactPath,
         repository: { id: repositoryId, local: false },
       })
       readBuildArtifact.mockResolvedValue({ status: "ok", bytes })
@@ -111,13 +118,9 @@ describe("get()", () => {
         repositoryId,
         prototypeId,
         42,
-        "desktop",
+        size,
       )
-      expect(readBuildArtifact).toHaveBeenCalledWith(
-        buildId,
-        "screenshots/desktop.png",
-        expect.any(Function),
-      )
+      expect(readBuildArtifact).toHaveBeenCalledWith(buildId, artifactPath, expect.any(Function))
     })
   })
 
@@ -133,22 +136,25 @@ describe("get()", () => {
     })
   })
 
-  it("does not serve a screenshot when access is removed while storage is read", async () => {
-    const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/desktop`
-    await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
-      vi.mocked(product.isRepositoryVisible)
-        .mockResolvedValueOnce(true)
-        .mockResolvedValueOnce(true)
-        .mockResolvedValue(false)
-      readBuildArtifact.mockResolvedValue({ status: "ok", bytes: new Uint8Array([0x89]) })
+  it.each(["desktop", "gallery-desktop-dark"])(
+    "does not serve %s when access is removed during storage read",
+    async (size) => {
+      const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/${size}`
+      await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
+        vi.mocked(product.isRepositoryVisible)
+          .mockResolvedValueOnce(true)
+          .mockResolvedValueOnce(true)
+          .mockResolvedValue(false)
+        readBuildArtifact.mockResolvedValue({ status: "ok", bytes: new Uint8Array([0x89]) })
 
-      const response = await fetch(url, member)
+        const response = await fetch(url, member)
 
-      expect(response.status).toBe(404)
-      expect(response.headers.get("content-type")).not.toMatch(/^image\//)
-      expect(readBuildArtifact).toHaveBeenCalledOnce()
-    })
-  })
+        expect(response.status).toBe(404)
+        expect(response.headers.get("content-type")).not.toMatch(/^image\//)
+        expect(readBuildArtifact).toHaveBeenCalledOnce()
+      })
+    },
+  )
 
   it("reports temporarily unavailable storage separately from a missing screenshot", async () => {
     const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/desktop`
@@ -180,14 +186,17 @@ describe("get()", () => {
     )
   })
 
-  it("rejects sizes other than desktop and narrow", async () => {
-    const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/preview`
-    await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
-      const response = await fetch(url, member)
+  it.each(["preview", "gallery-narrow", "templates%2Fgallery-thumbnail%2Fdesktop"])(
+    "rejects unsupported screenshot targets such as %s",
+    async (size) => {
+      const path = `/${randomUUID()}/${randomUUID()}/42/screenshots/${size}`
+      await withScreenshotRoute(path, async (url, product, readBuildArtifact) => {
+        const response = await fetch(url, member)
 
-      expect(response.status).toBe(400)
-      expect(product.findBuildPreviewTarget).not.toHaveBeenCalled()
-      expect(readBuildArtifact).not.toHaveBeenCalled()
-    })
-  })
+        expect(response.status).toBe(400)
+        expect(product.findBuildPreviewTarget).not.toHaveBeenCalled()
+        expect(readBuildArtifact).not.toHaveBeenCalled()
+      })
+    },
+  )
 })
