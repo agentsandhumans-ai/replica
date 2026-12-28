@@ -71,7 +71,7 @@ export async function startSeat({ apply = "" } = {}) {
   const stub = path.join(dir, "stub.mjs")
   writeFileSync(
     stub,
-    "export class Container { constructor(ctx, env) { this.ctx = ctx; this.env = env } }\nexport const getContainer = (namespace, name) => namespace.getByName(name)\nexport default {}\n",
+    "export class Container { constructor(ctx, env) { this.ctx = ctx; this.env = env } }\nexport class TimeoutError extends Error {}\nexport const getContainer = (namespace, name) => namespace.getByName(name)\nexport default {}\n",
   )
   const { CopilotSeat, default: worker } = await loadWorker(dir, stub)
   const server = spawn(
