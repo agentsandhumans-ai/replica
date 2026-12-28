@@ -2,7 +2,7 @@
 // a fake Copilot behind it. Used by tests/team-setup.mjs.
 import { spawn } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { createRequire } from "node:module"
+import * as nodeModule from "node:module"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -16,6 +16,53 @@ const freePort = () =>
       probe.close(() => resolve(port))
     })
   })
+const require = nodeModule.createRequire(path.join(root, "package.json"))
+function bundler() {
+  try {
+    return nodeModule.createRequire(require.resolve("wrangler/package.json"))("esbuild")
+  } catch (error) {
+    if (error.code !== "MODULE_NOT_FOUND") throw error
+    return null
+  }
+}
+
+export const seatHarnessUnavailable =
+  !bundler() && typeof nodeModule.registerHooks !== "function"
+    ? "Install the existing Wrangler/esbuild dev dependencies, or run Node 24 for the offline loader."
+    : false
+
+async function loadWorker(dir, stub) {
+  const esbuild = bundler()
+  if (esbuild) {
+    const outfile = path.join(dir, "seat.mjs")
+    await esbuild.build({
+      entryPoints: [path.join(root, "src/index.ts")],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      outfile,
+      logLevel: "error",
+      alias: { "@cloudflare/containers": stub, "@cloudflare/puppeteer": stub },
+    })
+    return import(pathToFileURL(outfile))
+  }
+  // No package installs or provider calls are needed on Node 24: use its native TS loader with the same stubs.
+  if (seatHarnessUnavailable) throw new Error(seatHarnessUnavailable)
+  const hooks = nodeModule.registerHooks({
+    resolve(name, context, next) {
+      if (["@cloudflare/containers", "@cloudflare/puppeteer"].includes(name))
+        return { url: pathToFileURL(stub).href, shortCircuit: true }
+      if (name.startsWith(".") && !path.extname(name)) return next(name + ".ts", context)
+      return next(name, context)
+    },
+  })
+  try {
+    return await import(pathToFileURL(path.join(root, "src/index.ts")))
+  } finally {
+    hooks.deregister()
+  }
+}
+
 export async function startSeat({ apply = "" } = {}) {
   const port = await freePort()
   const dir = mkdtempSync(path.join(tmpdir(), "replica-seat-"))
@@ -24,21 +71,9 @@ export async function startSeat({ apply = "" } = {}) {
   const stub = path.join(dir, "stub.mjs")
   writeFileSync(
     stub,
-    "export class Container { constructor(ctx, env) { this.ctx = ctx; this.env = env } }\nexport class TimeoutError extends Error {}\nexport const getContainer = () => ({})\nexport default {}\n",
+    "export class Container { constructor(ctx, env) { this.ctx = ctx; this.env = env } }\nexport class TimeoutError extends Error {}\nexport const getContainer = (namespace, name) => namespace.getByName(name)\nexport default {}\n",
   )
-  const wrangler = createRequire(path.join(root, "package.json")).resolve("wrangler/package.json")
-  const esbuild = createRequire(wrangler)("esbuild")
-  const outfile = path.join(dir, "seat.mjs")
-  await esbuild.build({
-    entryPoints: [path.join(root, "src/index.ts")],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    outfile,
-    logLevel: "error",
-    alias: { "@cloudflare/containers": stub, "@cloudflare/puppeteer": stub },
-  })
-  const { CopilotSeat } = await import(pathToFileURL(outfile))
+  const { CopilotSeat, default: worker } = await loadWorker(dir, stub)
   const server = spawn(
     process.execPath,
     [
@@ -71,7 +106,10 @@ export async function startSeat({ apply = "" } = {}) {
   const data = new Map()
   const copy = (v) => (v === undefined ? undefined : structuredClone(v))
   const storage = {
-    get: async (k) => copy(data.get(k)),
+    get: async (k) =>
+      Array.isArray(k)
+        ? new Map(k.filter((key) => data.has(key)).map((key) => [key, copy(data.get(key))]))
+        : copy(data.get(k)),
     put: async (k, v) =>
       void (typeof k === "object" ? Object.entries(k) : [[k, v]]).forEach(([a, b]) =>
         data.set(a, copy(b)),
@@ -96,6 +134,7 @@ export async function startSeat({ apply = "" } = {}) {
   })
   return {
     seat,
+    worker,
     asks: () =>
       readFileSync(log, "utf8")
         .split("\n")

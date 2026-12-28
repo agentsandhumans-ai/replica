@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="primer/primitives.css" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="wireframe.css" />
+    <link rel="stylesheet" href="design-system-adapters.css" />
     <script src="vendor/anime.umd.min.js" defer></script>
     <script src="motion.js" defer></script>
     <script src="parts.js" defer></script>
@@ -18,6 +19,7 @@
     <script src="dither.js" defer></script>
     <script src="polish.js" defer></script>
     <script src="welcome.js" defer></script>
+    <script src="design-system-registry.js" defer></script>
     <script src="template-data.js" defer></script>
     <script src="templates.js" defer></script>
     <script src="prd-template.js" defer></script>
@@ -401,7 +403,7 @@
                   id="figmaimport"
                   type="button"
                   aria-haspopup="dialog"
-                  title="Recreate a repository, a web page, or a screenshot in Primer"
+                  title="Recreate a repository, a web page, or a screenshot in your selected design system"
                 >
                   <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
                     <path
@@ -416,6 +418,15 @@
 
             <div class="sechead">
               <h2>Templates</h2>
+              <label class="ds-choice"
+                >Design system
+                <select
+                  id="designsystem"
+                  class="search"
+                  aria-label="Design system for new prototypes"
+                  disabled
+                ></select>
+              </label>
               <a class="faint" id="tplarchivedlink" href="#/settings/templates" hidden></a
               ><span class="faint" id="tplcount"></span
               ><input
@@ -667,6 +678,11 @@
               </svg>
               Appearance</a
             >
+            <a class="snav" href="#/settings/design-systems" data-set="design-systems"
+              ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
+                <path fill="currentColor" d="M2 2h5v5H2zm7 0h5v5H9zM2 9h5v5H2zm7 0h5v5H9z" /></svg
+              >Design systems</a
+            >
             <a class="snav" href="#/settings/templates" data-set="templates"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
                 <path
@@ -779,9 +795,23 @@
                 </button>
               </div>
             </section>
+            <section id="set-design-systems" hidden>
+              <h2 class="sh">Design systems</h2>
+              <p class="muted">
+                Choose the default for new prototypes and template previews. Existing prototypes
+                keep their saved design system. This changes the prototype, not the Replica
+                interface.
+              </p>
+              <p id="designsystemstatus" role="status" tabindex="-1"></p>
+              <div id="designsystemcards" class="designsystemcards"></div>
+              <p class="muted">
+                These are built-in preview adapters, not native component libraries.
+              </p>
+            </section>
             <section id="set-templates" hidden>
               <h2 class="sh" id="settplhead" tabindex="-1">Templates</h2>
               <p class="muted">
+                Choose their appearance in <a href="#/settings/design-systems">Design systems</a>.
                 Default templates you've archived. Restore the ones you want back on the Create
                 page.
               </p>
@@ -789,6 +819,17 @@
               <button type="button" class="btn" id="tplrestoreall" hidden>
                 Restore all default templates
               </button>
+              <p class="muted">
+                Replica can't automatically turn a design-system library into templates yet. To add
+                your own, choose Add a source on the Create page and upload a screenshot of each
+                screen.
+                <a
+                  href="https://agentsandhumans-ai.github.io/replica/copilot/#templates"
+                  target="_blank"
+                  rel="noopener"
+                  >What works today (opens in a new tab)</a
+                >
+              </p>
             </section>
             <section id="set-channels" hidden>
               <h2 class="sh">Notification channels</h2>
@@ -1294,7 +1335,7 @@
                     >
                     <label
                       ><input type="checkbox" value="Design" /><span
-                        ><b>Design</b><small>Primer layout, states and accessibility</small></span
+                        ><b>Design</b><small>Layout, states and accessibility</small></span
                       ></label
                     >
                     <label
