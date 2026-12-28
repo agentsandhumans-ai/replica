@@ -29,11 +29,11 @@ Full guide to every capability: **[Replica Copilot documentation](https://agents
 | --- | --- |
 | **Sign in** | GitHub sign-in that asks for **no repository access**. Copilot runs on your own seat, 20 asks an hour. |
 | **Copilot connection** | A cloud agent (a private container, signed in as you) or a local agent (Copilot on your computer, through the `replica-local` connector). |
-| **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Pastel accents: lavender for actions, mint for data, peach for people. |
+| **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Choose Primer (default), Carbon or SLDS 2 in Settings → Design systems for preview styling. Add your own with **Import image**, one screenshot per screen. Automatic design-system-to-template generation is not included: see [Templates and your design system](https://agentsandhumans-ai.github.io/replica/copilot/#templates). |
 | **Lenses** | Product, Engineering, Design and Content. Each lens has an editable file (`product.md`, `engineering.md`, `design.md`, `content.md`) in **Customize**; ticked lenses shape every brief. |
 | **The + menu** | Attach files or a folder, pick repository files (`@`), issues (`#`) or past sessions (`&`), and start a document, spreadsheet, deck or Markdown file. |
 | **Documents and PRDs** | Upload a `.md` or `.txt` document or write a PRD from a nine-section template. **Draft with Copilot** fills empty sections from your notes; **Ask Copilot** rewrites one. Saved as project files; **Prototype this** starts a prototype from the PRD. |
-| **Build it** | Once the scope is clear, Copilot designs the first screen with Primer layouts. The newest step always stays in view above the message box. |
+| **Build it** | Once the scope is clear, Copilot designs the first screen with the prototype’s saved design system. The newest step always stays in view above the message box. |
 | **Create PR** | An explicit click opens a pull request through the Replica GitHub App: the brief, Copilot's plan, the screen and the PRD. Off until the app is configured (see below). |
 | **Pick & polish** | Point at anything in the preview and leave a note; Copilot fixes the notes in one pass. |
 | **Share** | A view-only canvas link, an invite issue that @-mentions developers, and a link to manage repository access. Only links that work for the chosen repository are shown. |
@@ -92,6 +92,7 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 | `src/index.ts` | Worker routes, sign-in, the `CopilotSeat` Durable Object |
 | `src/mcp.ts` | The MCP server |
 | `src/github-app.ts` | Create PR through the GitHub App |
+| `src/design-system.ts` | Shared design-system selection and pinned preview adapter, picked by the `DESIGN_SYSTEM` project default ([docs/design-systems.md](docs/design-systems.md)) |
 | `container/server.mjs` | Copilot SDK runtime: brief, screen, PRD and chat jobs |
 | `src/inbox.ts` | Copilot in the inbox and Slack / Teams channels: what is sent, what is accepted |
 | `public/` | The app: `app.js`, `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |

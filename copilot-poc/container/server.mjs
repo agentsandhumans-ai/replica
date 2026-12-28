@@ -22,6 +22,7 @@ const token = process.env.COPILOT_GITHUB_TOKEN
 const LOCAL = process.env.REPLICA_LOCAL === "1"
 // In local mode only the connector that started this runtime may use it: it passes a per-run secret.
 import { timingSafeEqual } from "node:crypto"
+import { inDesignSystem } from "./design-system.mjs"
 const LOCAL_KEY = Buffer.from(process.env.REPLICA_LOCAL_KEY ?? "")
 if (LOCAL && LOCAL_KEY.length < 32) {
   console.error("REPLICA_LOCAL_KEY missing")
@@ -93,7 +94,7 @@ const STATUS_VARIANTS = ["success", "attention", "danger", "done", "accent", "se
 const KINDS = ["text", "number", "money", "status", "person", "date"]
 const SCREEN = `${PRODUCT_CONTEXT}
 You are designing the first screen of the prototype described in the brief, as a real product a team would use, in
-GitHub's Primer design system. Reply with ONLY a JSON object, no prose, no code fences:
+{{DESIGN_SYSTEM}}. Reply with ONLY a JSON object, no prose, no code fences:
 {"app": string, "icon": string, "nav": [{"label": string, "icon": string, "count": number|null}],
  "page": {"title": string, "description": string, "action": string, "secondary": string|null},
  "banner": {"kind": "info"|"warning"|"success", "text": string}|null,
@@ -260,7 +261,7 @@ const REGION_KINDS = [
   "hero",
 ]
 const FIGMA_SCREEN = `${PRODUCT_CONTEXT}
-You are recreating a screen a designer drew in Figma, as closely as possible, in GitHub's Primer design system. The
+You are recreating a screen a designer drew in Figma, as closely as possible, in {{DESIGN_SYSTEM}}. The
 layout is fixed: you get the frame's regions (id, layer name, kind, position in percent, and the exact words found in
 that region). Do not add, remove, merge or move regions. Fill every region with content for the brief. Reuse the
 region's own words exactly (titles, labels, column names, button text, nav items) and invent only what the frame
@@ -285,7 +286,7 @@ data in the brief's domain; never real people's names, lorem ipsum or placeholde
 
 // Recreating a screenshot: no frame data, so Copilot reads the layout from the image itself.
 const IMAGE_SCREEN = `${PRODUCT_CONTEXT}
-You are recreating a screen from the attached image, as closely as possible, in GitHub's Primer design system. Divide
+You are recreating a screen from the attached image, as closely as possible, in {{DESIGN_SYSTEM}}. Divide
 the image into 3 to 12 regions that match what you see (header, navigation, each chart, each table, metric rows,
 forms, text blocks); regions must not overlap. Copy every visible word exactly and invent only what is unreadable.
 Reply with ONLY a JSON object, no prose, no code fences:
@@ -401,11 +402,14 @@ function cleanImage(i) {
     ? { type: "blob", data: i.data, mimeType: i.mime, displayName: "design" }
     : null
 }
-async function writeImageScreen({ brief, image, team }) {
+async function writeImageScreen({ brief, image, team, designSystem }) {
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: IMAGE_SCREEN + TEAM_JSON },
+    systemMessage: {
+      mode: "replace",
+      content: inDesignSystem(IMAGE_SCREEN, designSystem) + TEAM_JSON,
+    },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
@@ -437,11 +441,14 @@ async function writeImageScreen({ brief, image, team }) {
     await session.disconnect().catch(() => {})
   }
 }
-async function writeFigmaScreen({ brief, frame, base, ask, image, team }) {
+async function writeFigmaScreen({ brief, frame, base, ask, image, team, designSystem }) {
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: FIGMA_SCREEN + TEAM_JSON },
+    systemMessage: {
+      mode: "replace",
+      content: inDesignSystem(FIGMA_SCREEN, designSystem) + TEAM_JSON,
+    },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),
@@ -485,7 +492,7 @@ async function writeFigmaScreen({ brief, frame, base, ask, image, team }) {
 
 async function writeScreen(req) {
   const body = await readJson(req, 1_700_000) // room for a design image
-  const { plan, current, change, figma, image: img } = body
+  const { plan, current, change, figma, image: img, designSystem } = body
   // A long conversation keeps its most recent 8000 characters rather than failing.
   const brief = typeof body.brief === "string" ? body.brief.slice(-8000) : body.brief
   const image = cleanImage(img)
@@ -502,7 +509,7 @@ async function writeScreen(req) {
   if (!frame && image && !current) {
     if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
       throw Object.assign(new Error("bad-brief"), { status: 400 })
-    return writeImageScreen({ brief, image, team })
+    return writeImageScreen({ brief, image, team, designSystem })
   }
   if (frame) {
     if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
@@ -518,7 +525,7 @@ async function writeScreen(req) {
           }
         : null
     const ask = typeof change === "string" ? change.trim().slice(0, 2000) : ""
-    return writeFigmaScreen({ brief, frame, base, ask, image, team })
+    return writeFigmaScreen({ brief, frame, base, ask, image, team, designSystem })
   }
   // Revising: the current screen (validated again here) plus one requested change.
   let base = null
@@ -542,7 +549,7 @@ async function writeScreen(req) {
   const session = await openSession({
     model: "auto",
     availableTools: [],
-    systemMessage: { mode: "replace", content: SCREEN + TEAM_JSON },
+    systemMessage: { mode: "replace", content: inDesignSystem(SCREEN, designSystem) + TEAM_JSON },
     onPermissionRequest: () => ({
       kind: "denied-no-approval-rule-and-could-not-request-from-user",
     }),

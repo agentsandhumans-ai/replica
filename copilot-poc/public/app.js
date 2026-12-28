@@ -153,8 +153,14 @@ function refreshMemoryViews() {
 
 // The templates that ship with the standard version, drawn as low-fidelity blocks (templates.js, wireframe.css).
 const TEMPLATES = window.REPLICA_TEMPLATES
+const designSystems = globalThis.REPLICA_DESIGN_SYSTEMS
+const selectedDesignSystem = () => designSystems.fromCustom(custom).id
 function thumbFor(t) {
-  const thumb = el("div", { className: "thumb wfthumb" }, window.replicaWireframe(t))
+  const thumb = el(
+    "div",
+    { className: "thumb wfthumb" },
+    window.replicaWireframe(t, { designSystem: selectedDesignSystem() }),
+  )
   thumb.setAttribute("aria-hidden", "true")
   return thumb
 }
@@ -1255,9 +1261,11 @@ const isBuilt = (s) =>
   Boolean(s?.id) && (Boolean(s.screen || s.builtAt) || builtSessions().includes(s.id))
 function previewState() {
   const built = isBuilt(current)
+  const designSystem = designSystems.resolve(current?.designSystem).id
   if (!built && current?.baseScreen)
     return {
       built: true,
+      designSystem,
       title: current.title,
       items: [],
       branch: branchName(),
@@ -1271,6 +1279,7 @@ function previewState() {
     if (f.outline?.length)
       return {
         built: false,
+        designSystem,
         template: {
           slug: "figma",
           name: f.name ?? current.figma.name,
@@ -1285,11 +1294,13 @@ function previewState() {
     const t = templateBy(current?.template)
     return {
       built: false,
+      designSystem,
       template: { slug: t.slug, name: t.name, blurb: t.blurb },
     }
   }
   return {
     built: true,
+    designSystem,
     title: current.title,
     items: latestPlan()?.willBuild ?? [],
     branch: branchName(),
@@ -1569,7 +1580,13 @@ async function openSession(id) {
   renderSession()
 }
 function newSession(template = "welcome") {
-  current = { id: crypto.randomUUID(), title: "", messages: [], template }
+  current = {
+    id: crypto.randomUUID(),
+    title: "",
+    messages: [],
+    template,
+    designSystem: selectedDesignSystem(),
+  }
   renderSession()
 }
 
@@ -1642,7 +1659,8 @@ async function send(event) {
         sessionId: current.id,
         repo: currentRepo,
         message: text,
-        layout: window.replicaLayoutLine(templateBy(current.template)),
+        layout: window.replicaLayoutLine(templateBy(current.template), current.designSystem),
+        ...(first ? { template: current.template } : {}),
         lenses,
         replan,
         ...(current.docId ? { docId: current.docId } : {}),
@@ -1675,7 +1693,8 @@ async function send(event) {
         brief.fail()
         throw error
       }
-      const { plan, ms, setup } = await response.json()
+      const { plan, ms, setup, designSystem } = await response.json()
+      target.designSystem = designSystems.resolve(designSystem).id
       brief.done(ms)
       if (setup) sending.replaceWith(setupTool(setup))
       else sending.done(ms)
@@ -1700,7 +1719,7 @@ async function send(event) {
         sessionId: current.id,
         repo: currentRepo,
         message: text,
-        layout: window.replicaLayoutLine(templateBy(current.template)),
+        layout: window.replicaLayoutLine(templateBy(current.template), current.designSystem),
         lenses: lensesNow(),
       })
       await stream(response, turn, thinking, target)
@@ -1797,6 +1816,18 @@ function markBuilt(id) {
 function sampleFiles() {
   const plan = latestPlan() ?? { willBuild: [] }
   const title = current.title || "New session"
+  // Non-Primer adapters render screen.json, not framework-specific component source.
+  if (designSystems.resolve(current.designSystem).id !== "primer")
+    return [
+      {
+        path: "screen.json",
+        text: [
+          "@@ -1 +1 @@",
+          "-{}",
+          `+${JSON.stringify({ title, designSystem: current.designSystem, planned: plan.willBuild })}`,
+        ].join("\n"),
+      },
+    ]
   return [
     {
       path: "src/routes/home/home-page.tsx",
@@ -2241,7 +2272,12 @@ async function fixNotes(notes) {
           .then(async (r) => {
             const j = await r.json().catch(() => ({}))
             return r.ok && j.screen
-              ? { screen: j.screen, builtAt: j.builtAt, setup: j.setup }
+              ? {
+                  screen: j.screen,
+                  builtAt: j.builtAt,
+                  setup: j.setup,
+                  designSystem: j.designSystem,
+                }
               : { error: j.error ?? `http-${r.status}` }
           })
           .catch((error) => ({ error: error instanceof TypeError ? "network" : error.message }))
@@ -2265,6 +2301,7 @@ async function fixNotes(notes) {
     if (current?.id !== fixSid) return
     if (result.screen) {
       current.screen = result.screen
+      current.designSystem = designSystems.resolve(result.designSystem).id
       if (result.builtAt) current.builtAt = result.builtAt
       redesign.done(Date.now() - t0)
     } else {
@@ -2338,13 +2375,134 @@ function showCanvasOnPhone() {
 
 // ---------- Customize ----------
 let custom = null
+let customLoading = null
 async function customization() {
-  if (!custom)
-    custom = await fetch("api/customize")
-      .then((r) => (r.ok ? r.json() : []))
+  if (custom) return custom
+  if (!customLoading)
+    customLoading = fetch("api/customize")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((items) => {
+        if (Array.isArray(items)) custom = items
+        return custom ?? []
+      })
       .catch(() => [])
-  return custom
+      .finally(() => {
+        customLoading = null
+      })
+  return customLoading
 }
+let designSystemSaving = false
+let customSaving = false
+async function saveDesignSystemSelection(next) {
+  if (designSystemSaving || customSaving || !custom) return false
+  if (next === selectedDesignSystem()) return true
+  designSystemSaving = true
+  try {
+    const response = await fetch("api/customize/design-system", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: next }),
+    })
+    if (response.status === 409) {
+      toast("Project defaults are full. Remove an unused customization and try again.")
+      return false
+    }
+    if (!response.ok) throw new Error("not-saved")
+    const items = await response.json()
+    if (!Array.isArray(items) || designSystems.fromCustom(items).id !== next)
+      throw new Error("bad-response")
+    custom = items
+    toast(`New prototypes will use ${designSystems.resolve(next).name}.`)
+    return true
+  } catch {
+    toast("Couldn't save the design system. Try again.")
+    return false
+  } finally {
+    designSystemSaving = false
+  }
+}
+function drawDesignSystemSelect(select) {
+  select.replaceChildren(
+    ...designSystems.systems.map((system) =>
+      el("option", { value: system.id, textContent: system.name }),
+    ),
+  )
+  select.value = selectedDesignSystem()
+  select.disabled = !custom || designSystemSaving || customSaving
+  select.removeAttribute("title")
+  select.onchange = async () => {
+    const next = select.value
+    select.disabled = true
+    await saveDesignSystemSelection(next)
+    drawDesignSystemSelect(select)
+    if (!$("v-create").hidden) redrawCreate()
+    if (!$("v-customize").hidden) {
+      await renderCustom()
+      $("klist").querySelector('select[aria-label="Design system for new prototypes"]')?.focus()
+    }
+    if (!$("v-settings").hidden && !$("set-design-systems").hidden)
+      await renderDesignSystemSettings()
+  }
+}
+async function renderDesignSystemSettings({ refresh = false, focus = null } = {}) {
+  const list = $("designsystemcards")
+  const status = $("designsystemstatus")
+  if (refresh && !designSystemSaving && !customSaving) custom = null
+  status.textContent = "Loading design systems…"
+  await customization()
+  const selected = selectedDesignSystem()
+  status.textContent = custom
+    ? `Default for new prototypes: ${designSystems.resolve(selected).name}`
+    : "Couldn't load your project defaults. Reopen Design systems to try again."
+  list.replaceChildren(
+    ...designSystems.systems.map((system) => {
+      const active = !!custom && selected === system.id
+      const preview = el(
+        "div",
+        { className: "thumb wfthumb", "aria-hidden": "true" },
+        window.replicaWireframe(templateBy("saas-dashboard"), { designSystem: system.id }),
+      )
+      const button = el("button", {
+        className: "btn",
+        type: "button",
+        "data-system": system.id,
+        disabled: active || !custom || designSystemSaving || customSaving,
+        textContent: active ? "Current default" : "Set as default",
+        "aria-label": active ? `${system.name}, current default` : `Set ${system.name} as default`,
+        onclick: async () => {
+          list.querySelectorAll("button").forEach((control) => {
+            control.disabled = true
+          })
+          status.textContent = `Saving ${system.name}…`
+          const saved = await saveDesignSystemSelection(system.id)
+          await renderDesignSystemSettings({ focus: saved ? null : system.id })
+          if (saved && !$("set-design-systems").hidden && !$("v-settings").hidden) status.focus()
+        },
+      })
+      return el(
+        "article",
+        { className: "designsystemcard", "data-current": String(active) },
+        preview,
+        el(
+          "div",
+          { className: "designsystemdetails" },
+          el("h3", { textContent: system.name }),
+          el("p", { className: "muted", textContent: system.describe }),
+          el("a", {
+            href: system.docs,
+            target: "_blank",
+            rel: "noopener",
+            textContent: "Documentation (opens in a new tab)",
+          }),
+          button,
+        ),
+      )
+    }),
+  )
+  if (focus && !$("v-settings").hidden && !$("set-design-systems").hidden)
+    list.querySelector(`button[data-system="${focus}"]`)?.focus()
+}
+
 function setupDetail(on) {
   const n = (kind) => on.filter((i) => i.kind === kind).length
   return `${n("guardrail")} guardrails · ${n("skill")} skills · ${n("hook")} hooks`
@@ -2384,7 +2542,7 @@ const LENS_GUIDE = [
   {
     lens: "Design",
     icon: "layout",
-    asks: "Which Primer layout, which states (empty, error, long), is it accessible?",
+    asks: "Which layout, which states (empty, error, long), is it accessible?",
     when: "Add it before Build it, so the first screen is right.",
   },
   {
@@ -2588,7 +2746,7 @@ const KIND_COPY = {
   guardrail: {
     tab: "Guardrails",
     add: "Add a guardrail",
-    desc: "Rules for every prototype, such as design-system and accessibility rules.",
+    desc: "Rules for every prototype, such as design-system and accessibility rules. The built-in design-system rule follows the selected system.",
     text: "The rule",
     max: 4000,
   },
@@ -2711,6 +2869,14 @@ const DEFAULT_PRESETS = [
   },
 ]
 const presetFor = (name) => DEFAULT_PRESETS.find((p) => p.name === name)
+function designSystemPicker() {
+  const select = el("select", {
+    className: "search",
+    "aria-label": "Design system for new prototypes",
+  })
+  drawDesignSystemSelect(select)
+  return select
+}
 let customKind = "guardrail"
 async function renderCustom(enter = false) {
   const items = await customization()
@@ -2824,7 +2990,9 @@ async function renderCustom(enter = false) {
                 })
               : null,
           ),
-          ...customText(item),
+          ...(item.kind === "env" && item.name === "DESIGN_SYSTEM"
+            ? [designSystemPicker()]
+            : customText(item)),
           item.kind === "env"
             ? el("div", {
                 className: "kaffects",
@@ -2924,25 +3092,35 @@ function closeAdd() {
   $("kadd").reset()
 }
 async function saveCustom(items) {
-  const response = await fetch("api/customize", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(items),
-  }).catch(() => null)
-  if (!response?.ok) {
-    showCustomError(
-      !response
-        ? "That couldn't be saved: the connection dropped. Try again."
-        : customKind === "env"
-          ? "Use a new UPPER_CASE name that isn't for a secret, such as a key or token."
-          : "That couldn't be saved. Use a name that isn't already in the list.",
-    )
+  if (customSaving || designSystemSaving || !custom) {
+    showCustomError("Wait for the current settings save, then try again.")
     return false
   }
-  showCustomError("")
-  custom = await response.json()
-  await renderCustom()
-  return true
+  customSaving = true
+  try {
+    const response = await fetch("api/customize", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(items),
+    }).catch(() => null)
+    if (!response?.ok) {
+      showCustomError(
+        !response
+          ? "That couldn't be saved: the connection dropped. Try again."
+          : customKind === "env"
+            ? "Use a new UPPER_CASE name that isn't for a secret, such as a key or token."
+            : "That couldn't be saved. Use a name that isn't already in the list.",
+      )
+      return false
+    }
+    showCustomError("")
+    custom = await response.json()
+    customSaving = false
+    await renderCustom()
+    return true
+  } finally {
+    customSaving = false
+  }
 }
 async function addCustom(event) {
   event.preventDefault()
@@ -3109,6 +3287,7 @@ async function build(options) {
     .then((j) => {
       if (j.builtAt && current?.id === buildSid) {
         current.builtAt = j.builtAt
+        current.designSystem = designSystems.resolve(j.designSystem).id
         current.buildSetup = { receipt: j.setup }
       }
       return j.screen ?? null
@@ -3121,7 +3300,7 @@ async function build(options) {
   const design = parts.tool({
     icon: "edit",
     title: "Design the first screen",
-    detail: "Primer layout",
+    detail: `${designSystems.resolve(current.designSystem).name} layout`,
     running: true,
   })
   group.append(design)
@@ -6425,16 +6604,30 @@ async function restoreTemplate(change, done) {
 const templateCount = (n) => `${n} ${n === 1 ? "template" : "templates"}`
 // Create is also the app's opening page, where the address has no hash, so ask the page and not the address.
 const redrawCreate = () => !$("v-create").hidden && renderCreate()
+let createRenderVersion = 0
 function renderCreate() {
+  drawDesignSystemSelect($("designsystem"))
+  if (!custom && !customLoading)
+    customization().then(() => {
+      if (custom) redrawCreate()
+      else $("designsystem").title = "Could not load design-system settings. Reload to retry."
+    })
   if (!archivedTemplates) {
     loadArchivedTemplates().then(() => redrawCreate())
     return
   }
+  const version = ++createRenderVersion
   const q = $("tplsearch").value.trim().toLowerCase()
   const kept = TEMPLATES.filter((t) => !archivedTemplates.includes(t.slug))
   $("tplarchivedlink").hidden = !archivedTemplates.length
   $("tplarchivedlink").textContent = `${archivedTemplates.length} archived`
-  const shown = kept.filter((t) => `${t.name} ${t.blurb} ${t.uses}`.toLowerCase().includes(q))
+  const shown = kept.filter((t) => {
+    const components = t.uses
+      .split(" · ")
+      .map((name) => designSystems.templateCaption(selectedDesignSystem(), name))
+      .join(" ")
+    return `${t.name} ${t.blurb} ${t.uses} ${components}`.toLowerCase().includes(q)
+  })
   $("tplcount").textContent = templateCount(shown.length)
   $("tplgrid").replaceChildren(
     ...shown.map((t) => {
@@ -6487,6 +6680,7 @@ function renderCreate() {
   fetch("api/figma/templates")
     .then((r) => (r.ok ? r.json() : { templates: [] }))
     .then(({ templates }) => {
+      if (version !== createRenderVersion || $("v-create").hidden) return
       const mine = (templates ?? []).filter((t) => `${t.name} figma`.toLowerCase().includes(q))
       $("tplgrid")
         .querySelectorAll(".figmacard")
@@ -6522,6 +6716,7 @@ function renderCreate() {
                 textContent: t.description || "Create a prototype from this frame.",
               }),
               figmaTag(t),
+              el("small", { textContent: designSystems.resolve(t.designSystem).name }),
             ),
             del,
           )
@@ -6555,11 +6750,15 @@ async function createSubmit(event) {
   event.preventDefault()
   const text = $("createmsg").value.trim()
   if (!text) return
+  if (designSystemSaving || customSaving)
+    return toast("Wait for the design-system setting to save.")
   if (!agent() && !(await connect())) return
   $("createmsg").value = ""
+  await customization()
   newSession(createTemplate)
   if (pendingFigma) {
     current.figma = pendingFigma
+    current.designSystem = designSystems.resolve(pendingFigma.designSystem).id
     setPendingFigma(null)
   }
   routeMarks("prototypes")
@@ -7202,6 +7401,7 @@ async function prototypeFromSpec(d) {
   const brief = specBrief(d)
   if (!brief) return false
   if (!agent() && !(await connect())) return true
+  await customization()
   newSession(createTemplate)
   current.docId = d.id
   routeMarks("prototypes")
@@ -7372,8 +7572,12 @@ async function route() {
   if (head === "t") {
     routeMarks(arg === "welcome" ? "t" : "create")
     show("v-session")
-    if (!current || current.messages.length || current.template !== arg)
+    if (!current || current.messages.length || current.template !== arg) {
+      const opening = location.hash
+      await customization()
+      if (location.hash !== opening) return
       newSession(arg || "welcome")
+    }
     $("msg").focus()
     return
   }
@@ -7431,7 +7635,9 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    const section = ["appearance", "templates", "agents", "channels"].includes(arg)
+    const section = ["appearance", "templates", "design-systems", "agents", "channels"].includes(
+      arg,
+    )
       ? arg
       : "copilot"
     routeMarks("settings")
@@ -7439,11 +7645,12 @@ async function route() {
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "templates", "copilot", "agents", "channels"].forEach((k) => {
+    ;["appearance", "templates", "design-systems", "copilot", "agents", "channels"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
     if (section === "channels") renderChannels()
     if (section === "templates") renderTemplateSettings()
+    if (section === "design-systems") renderDesignSystemSettings({ refresh: true })
     if (section === "agents") renderAgentAccess()
     if (section === "copilot") renderAgentSettings()
     return
@@ -8229,7 +8436,13 @@ function figmaFrameCard(f) {
 let pendingFigma = null
 function setPendingFigma(t) {
   pendingFigma = t
-    ? { name: t.name, url: t.url, imageId: t.imageId, importedAt: t.importedAt }
+    ? {
+        name: t.name,
+        url: t.url,
+        imageId: t.imageId,
+        importedAt: t.importedAt,
+        designSystem: designSystems.resolve(t.designSystem).id,
+      }
     : null
   const chip = $("figmachip")
   chip.hidden = !t
@@ -8338,7 +8551,7 @@ function figmaOutlineThumb(t) {
     const thumb = el(
       "div",
       { className: "thumb wfthumb figmaoutline" },
-      window.replicaWireOutline(t.outline, t.ratio),
+      window.replicaWireOutline(t.outline, t.ratio, { designSystem: t.designSystem }),
     )
     thumb.setAttribute("aria-hidden", "true")
     return thumb
@@ -8427,7 +8640,7 @@ async function figmaPost(path, body = {}) {
     return { ok: false, error: "figma-unreachable" }
   }
 }
-// Import a design: a screenshot or mock-up that Copilot recreates in Primer. (Figma import was removed.)
+// Import a design: a screenshot or mock-up that Copilot recreates in the selected design system. (Figma import was removed.)
 function openFigmaImport() {
   const titleId = "importtitle"
   const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
@@ -8520,7 +8733,7 @@ function imageImportForm(close) {
     el("p", {
       className: "muted small",
       textContent:
-        "Upload a screenshot or mock-up (PNG or JPEG). Copilot reads its layout and recreates it in Primer as a template you can change and start prototypes from.",
+        "Upload a screenshot or mock-up (PNG or JPEG). Copilot reads its layout and recreates it in the selected design system as a template you can change and start prototypes from.",
     }),
     el("label", { htmlFor: "importfile", className: "flabel", textContent: "Image" }),
     file,
@@ -8613,6 +8826,7 @@ function drawFigmaTemplate(page, t, rerender) {
         title: t.name,
         items: [],
         branch: "figma/template",
+        designSystem: designSystems.resolve(t.designSystem).id,
         screen: t.screen,
       }
       stage.replaceChildren(

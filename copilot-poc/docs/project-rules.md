@@ -61,6 +61,12 @@ Copilot is also in Notifications, and notifications can go to Slack or Microsoft
 `node tests/inbox-copilot.mjs` checks these with a stand-in for Copilot and for the network. Nothing is sent to Slack or
 Teams.
 
+## Design system
+
+The shipped Primer wording is the default. For Carbon or SLDS 2, the Worker adapts unchanged built-in design rules
+and lenses at request time using the pinned prototype or imported template adapter. The saved rules and custom
+wording stay intact. See [design system adapters](design-systems.md).
+
 ## Limits
 
 - Copilot reads guardrails. Nothing forces it to follow them.

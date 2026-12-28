@@ -1860,6 +1860,17 @@ select {
   gap: 12px;
   margin: 48px 0 16px;
 }
+.ds-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ds-choice .search {
+  width: auto;
+  color: var(--fg);
+}
 .sechead h2 {
   font-size: 18px;
   font-weight: 500;
@@ -4535,6 +4546,42 @@ button.branch:hover {
   }
 }
 
+.designsystemcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.designsystemcard {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.designsystemcard[data-current="true"] {
+  border-color: var(--fgColor-accent, #0969da);
+}
+.designsystemcard .thumb {
+  position: relative;
+  height: 142px;
+  border-bottom: 1px solid var(--border);
+}
+.designsystemdetails {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  gap: 8px;
+  padding: 12px;
+}
+.designsystemdetails h3,
+.designsystemdetails p {
+  margin: 0;
+}
+.designsystemdetails .btn {
+  margin-top: auto;
+}
 /* Documents: list and PRD editor. Copy sits on solid panels, never on the dither pattern. */
 .docintro {
   max-width: 760px;

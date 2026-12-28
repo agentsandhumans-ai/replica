@@ -13,6 +13,16 @@ import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import { withRecovery } from "./seat-recovery"
 import {
+  DESIGN_SYSTEMS,
+  designSystemFor,
+  designSystemFromCustom,
+  designSystemPayload,
+  designSystemRules,
+  designSystemSettingText,
+  withDesignSystemSelection,
+  type DesignSystem,
+} from "./design-system"
+import {
   CHANNEL_TYPES,
   TIDY_MAX,
   channelPayload,
@@ -993,6 +1003,22 @@ export default {
         )
         return record ? json(200, { token, record }) : json(409, { error: "too-many" })
       }
+      if (path === "/api/customize/design-system") {
+        if (request.method !== "PUT") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = await request.text()
+        if (body.length > 256) return json(413, { error: "too-large" })
+        let input: { id?: unknown } | null
+        try {
+          input = JSON.parse(body)
+        } catch {
+          return json(400, { error: "bad-design-system" })
+        }
+        if (!DESIGN_SYSTEMS.some((system) => system.id === input?.id))
+          return json(400, { error: "bad-design-system" })
+        const saved = await seat(env, login).saveDesignSystem(input!.id as string)
+        return saved ? json(200, saved) : json(409, { error: "customization-full" })
+      }
       if (path === "/api/customize") {
         if (request.method === "GET") return json(200, await seat(env, login).getCustom())
         if (request.method !== "PUT") return json(405, { error: "method" })
@@ -1076,7 +1102,11 @@ export default {
     if (shortPreview && request.method === "GET") {
       const stored = await env.PREVIEWS.get(shortPreview[1])
       const index = await env.ASSETS.fetch(new Request(new URL("/preview/", url.origin), request))
-      let html = await index.text()
+      // The short link is one directory deeper than /preview/. Keep local assets relative without a base tag.
+      let html = (await index.text()).replace(
+        /((?:src|href)=")(?![a-z]+:|\/|#)([^"]+)"/gi,
+        '$1../$2"',
+      )
       if (stored) {
         const attr = stored
           .replace(/&/g, "&amp;")
@@ -1671,16 +1701,41 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("learnings", all)
     return hit
   }
-  // Everything the person configured, for one Copilot request. The only way setup reaches a plan, build, fix or chat.
+  // Account default for new conversations and imported templates.
+  private async designSystem(): Promise<DesignSystem> {
+    return designSystemFromCustom(await this.getCustom())
+  }
+  // Everything configured for a Copilot request; the pinned design system wins over a changed account default.
   private async teamSetup(
     repo: string | undefined,
     lenses: string[],
     message = "",
     withMemories = true,
+    selected?: DesignSystem,
   ): Promise<TeamSetup> {
-    const custom = (await this.getCustom()).filter(
-      (i) => i.on && (i.kind !== "hook" || i.when === "before-brief"),
+    const configured = await this.getCustom()
+    const system = selected ?? designSystemFromCustom(configured)
+    const custom = configured
+      .filter((i) => i.on && (i.kind !== "hook" || i.when === "before-brief"))
+      .map((i) => {
+        if (i.kind === "env" && i.name === "DESIGN_SYSTEM")
+          return { ...i, text: designSystemSettingText(i.text, system) }
+        const shipped = DEFAULT_CUSTOM.find((d) => d.id === i.id)
+        if (shipped && i.text === shipped.text)
+          return { ...i, text: designSystemRules(i.text, system) }
+        return i
+      })
+    if (
+      system.id !== "primer" &&
+      !custom.some((i) => i.kind === "env" && i.name === "DESIGN_SYSTEM")
     )
+      custom.push({
+        id: "e-ds-effective",
+        kind: "env",
+        name: "DESIGN_SYSTEM",
+        text: system.id,
+        on: true,
+      })
     const files = await this.getLenses()
     const learnings = ((await this.ctx.storage.get<Learning[]>("learnings")) ?? []).filter(
       (l) => l.status === "active",
@@ -1697,7 +1752,10 @@ export class CopilotSeat extends Container<Env> {
           .map((l) => ({
             kind: "lens" as const,
             name: `${l} lens`,
-            text: files[l] ?? DEFAULT_LENSES[l],
+            text:
+              files[l] === DEFAULT_LENSES[l] || files[l] == null
+                ? designSystemRules(DEFAULT_LENSES[l], system)
+                : files[l],
           })),
         ...memories.map((m) => ({ kind: "memory" as const, name: m.text, text: m.text })),
         ...learnings.map((l) => ({ kind: "learning" as const, name: l.title, text: l.guidance })),
@@ -2192,6 +2250,7 @@ export class CopilotSeat extends Container<Env> {
     const t: FigmaTemplate = {
       ...ref,
       id: crypto.randomUUID(),
+      designSystem: (await this.designSystem()).id,
       brief: brief.slice(0, 3000),
       ...(repo && REPO_RE.test(repo) ? { repo } : {}),
     }
@@ -2477,9 +2536,10 @@ export class CopilotSeat extends Container<Env> {
     const token = await this.token()
     if (!token) return json(401, { error: "signed-out" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
+    const system = designSystemFor(t.designSystem)
     const brief =
       (t.brief || templateBrief(t)) +
-      defaultsPrompt(await this.getCustom()) +
+      defaultsPrompt(await this.getCustom(), system) +
       (await this.learningsPrompt())
     // Copilot also sees the design itself: the Figma frame's picture or the imported image.
     const image = await this.getFigmaImage(t.imageId)
@@ -2490,6 +2550,7 @@ export class CopilotSeat extends Container<Env> {
         body: JSON.stringify({
           brief: brief.slice(0, 7500),
           plan: null,
+          designSystem: designSystemPayload(system),
           ...(figmaFrameFor(t) ? { figma: figmaFrameFor(t) } : {}),
           ...(t.screen ? { current: t.screen, change } : change ? { change } : {}),
           ...(image ? { image } : {}),
@@ -3067,6 +3128,7 @@ export class CopilotSeat extends Container<Env> {
           title: session.title,
           items: planned?.willBuild ?? [],
           branch: `copilot/${session.id.slice(0, 8)}`,
+          designSystem: designSystemFor(session.designSystem).id,
           screen,
         }
       }
@@ -3280,6 +3342,7 @@ export class CopilotSeat extends Container<Env> {
         },
       ],
       screen: structuredClone(t.screen),
+      designSystem: designSystemFor(t.designSystem).id,
       builtAt: now,
       figma: { name: t.name, url: t.url, imageId: t.imageId, importedAt: t.importedAt },
     }
@@ -3642,15 +3705,17 @@ export class CopilotSeat extends Container<Env> {
     await this.ctx.storage.put("lenses", out)
     return out
   }
-  async getCustom(): Promise<CustomItem[]> {
-    const stored = await this.ctx.storage.get<CustomItem[]>("customize")
+  private async customFrom(
+    storage: Pick<DurableObjectStorage, "get" | "put">,
+  ): Promise<CustomItem[]> {
+    const stored = await storage.get<CustomItem[]>("customize")
     if (!stored) return DEFAULT_CUSTOM
     // NODE_VERSION and PREVIEW described a runtime prototypes don't have; drop them from saved setups.
     const saved = stored.filter((i) => !RETIRED_DEFAULTS.has(i.id))
-    if (saved.length !== stored.length) await this.ctx.storage.put("customize", saved)
+    if (saved.length !== stored.length) await storage.put("customize", saved)
     // Offer each new default once to people who already saved their setup; anything they removed stays removed.
     const offered = new Set(
-      (await this.ctx.storage.get<string[]>("customize-offered")) ??
+      (await storage.get<string[]>("customize-offered")) ??
         DEFAULT_CUSTOM.filter((d) => d.id !== "g-suggest").map((d) => d.id),
     )
     const fresh = DEFAULT_CUSTOM.filter(
@@ -3658,12 +3723,23 @@ export class CopilotSeat extends Container<Env> {
     )
     if (!fresh.length) return saved
     const merged = [...saved, ...fresh].slice(0, 40)
-    await this.ctx.storage.put("customize", merged)
-    await this.ctx.storage.put(
+    await storage.put("customize", merged)
+    await storage.put(
       "customize-offered",
       DEFAULT_CUSTOM.map((d) => d.id),
     )
     return merged
+  }
+  async getCustom(): Promise<CustomItem[]> {
+    return this.ctx.storage.transaction((tx) => this.customFrom(tx))
+  }
+  async saveDesignSystem(id: string): Promise<CustomItem[] | null> {
+    if (!DESIGN_SYSTEMS.some((system) => system.id === id)) return null
+    return this.ctx.storage.transaction(async (tx) => {
+      const items = cleanCustom(withDesignSystemSelection(await this.customFrom(tx), id))
+      if (items) await tx.put("customize", items)
+      return items
+    })
   }
   async saveCustom(value: unknown): Promise<CustomItem[] | null> {
     const items = cleanCustom(value)
@@ -3696,12 +3772,15 @@ export class CopilotSeat extends Container<Env> {
     const lenses = Array.isArray(input?.lenses)
       ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l))
       : ["Product"]
-    const session = (await this.getSession(sessionId)) ?? {
+    const session: Session = (await this.getSession(sessionId)) ?? {
       id: sessionId,
       title: "",
       updatedAt: Date.now(),
       messages: [],
+      designSystem: (await this.designSystem()).id,
     }
+    // Legacy sessions keep Primer even when the current project default changes.
+    session.designSystem = designSystemFor(session.designSystem).id
     // Rule: a request that waited on Copilot saves into the LATEST stored copy, adding only what it changed
     // (its new messages and fields), so it can't overwrite a screen, messages or a PR saved in the meantime.
     const loadedCount = session.messages.length
@@ -3744,6 +3823,8 @@ export class CopilotSeat extends Container<Env> {
         (session as { repo?: string }).repo,
         planned?.lenses ?? ["Product"],
         `${[...session.messages].reverse().find((m) => m.role === "user")?.text ?? ""} ${revise}`,
+        true,
+        designSystemFor(session.designSystem),
       )
       const reply = await this.copilotFetch(
         new Request("https://seat/screen", {
@@ -3753,6 +3834,7 @@ export class CopilotSeat extends Container<Env> {
             brief,
             team: [setup.text, setup.use].filter(Boolean).join("\n\n"),
             plan,
+            designSystem: designSystemPayload(designSystemFor(session.designSystem)),
             ...((session as { figmaFrame?: unknown }).figmaFrame
               ? { figma: (session as { figmaFrame?: unknown }).figmaFrame }
               : {}),
@@ -3784,7 +3866,12 @@ export class CopilotSeat extends Container<Env> {
         href: `#/s/${session.id}`,
         project: { id: session.id, title: session.title },
       })
-      return json(200, { screen, builtAt: session.builtAt, setup: session.buildSetup.receipt })
+      return json(200, {
+        screen,
+        builtAt: session.builtAt,
+        designSystem: session.designSystem,
+        setup: session.buildSetup.receipt,
+      })
     }
 
     // The first message of a conversation is the brief; a re-check reads everything the person has said.
@@ -3811,6 +3898,7 @@ export class CopilotSeat extends Container<Env> {
         if (ref) {
           session.figma = ref
           const from = (await this.listFigmaTemplates()).find((t) => t.imageId === ref.imageId)
+          if (from) session.designSystem = designSystemFor(from.designSystem).id
           if (from?.screen) (session as { baseScreen?: unknown }).baseScreen = from.screen
           const frame = from ? figmaFrameFor(from) : null
           if (frame) (session as { figmaFrame?: unknown }).figmaFrame = frame
@@ -3842,7 +3930,13 @@ export class CopilotSeat extends Container<Env> {
       const layout = (session as { layout?: string }).layout
         ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}`
         : ""
-      const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message)
+      const setup = await this.teamSetup(
+        (session as { repo?: string }).repo,
+        lenses,
+        message,
+        true,
+        designSystemFor(session.designSystem),
+      )
       const brief = briefFrom(session.messages, 8000 - layout.length) + layout
       const started = Date.now()
       const reply = await this.copilotFetch(
@@ -3881,7 +3975,14 @@ export class CopilotSeat extends Container<Env> {
           (session as { repo?: string }).repo ?? null,
         )
       await this.track("plan_checked", session.id)
-      return json(200, { kind: "plan", plan, lenses, ms, setup: receipt })
+      return json(200, {
+        kind: "plan",
+        plan,
+        lenses,
+        ms,
+        designSystem: session.designSystem,
+        setup: receipt,
+      })
     }
 
     const history = chatHistory(session.messages)
@@ -3891,7 +3992,13 @@ export class CopilotSeat extends Container<Env> {
       ...(via ? { via } : {}),
     })
     // A chat reply is free text, so one written for a connected agent is asked without the person's private memories.
-    const setup = await this.teamSetup((session as { repo?: string }).repo, lenses, message, !via)
+    const setup = await this.teamSetup(
+      (session as { repo?: string }).repo,
+      lenses,
+      message,
+      !via,
+      designSystemFor(session.designSystem),
+    )
     const reply = await this.copilotFetch(
       new Request("https://seat/chat", {
         method: "POST",
@@ -4328,11 +4435,17 @@ function cleanCustom(value: unknown): CustomItem[] | null {
 }
 // Project defaults (kind "env") also reach the screen build and spec drafts: locale, audience and sample data
 // show up in what Copilot makes, not only in the plan.
-function defaultsPrompt(items: CustomItem[]): string {
+function defaultsPrompt(items: CustomItem[], selected?: DesignSystem): string {
   const on = items.filter((i) => i.on && i.kind === "env")
+  const system = selected ?? designSystemFromCustom(items)
+  if (system.id !== "primer" && !on.some((i) => i.name === "DESIGN_SYSTEM"))
+    on.push({ id: "e-ds-effective", kind: "env", name: "DESIGN_SYSTEM", text: system.id, on: true })
   return on.length
     ? `\n\nProject defaults (use them for sample data, wording, formats and components):\n${on
-        .map((i) => `- ${i.name}=${i.text}`)
+        .map(
+          (i) =>
+            `- ${i.name}=${i.name === "DESIGN_SYSTEM" ? designSystemSettingText(i.text, system) : i.text}`,
+        )
         .join("\n")
         .slice(0, 1600)}`
     : ""
@@ -4497,6 +4610,7 @@ interface Session {
   updatedAt: number
   messages: SessionMessage[]
   screen?: unknown
+  designSystem?: string // pinned when the conversation is created; absent means Primer
   builtAt?: number
   buildSetup?: { receipt?: SetupReceipt; hooks?: HookResult[] } // for the current build
   pr?: { repo: string; url: string; number: number }
@@ -4516,6 +4630,7 @@ interface FigmaTemplate extends FigmaRef {
   briefEdited?: boolean
   structure?: string // outline read from Figma (names, text), refreshed with the frame
   source?: "link" | "agent" | "image"
+  designSystem?: string // same adapter for first build, undo, revisions and reuse
   screen?: unknown // Copilot's screen for this template; prototypes started from it begin here
   history?: { screen: unknown; change: string; at: number }[] // earlier screens, newest first (undo)
   changes?: { text: string; at: number }[] // what was asked of Copilot, newest first
@@ -4793,6 +4908,7 @@ const KEPT_SESSION_FIELDS = [
   "layout",
   "docId",
   "baseScreen",
+  "designSystem",
   "figmaFrame",
   "figma",
 ] as const
@@ -4873,12 +4989,13 @@ async function prContent(
     title: session.title,
     items: planned?.willBuild ?? [],
     branch,
+    designSystem: designSystemFor(session.designSystem).id,
     screen,
   }
   const preview = await previewUrl(env, appBase, state)
   const list = (xs: string[] | undefined) =>
     xs?.length ? xs.map((x) => `- ${quiet(x)}`).join("\n") : "- (none)"
-  const readme = `# ${quiet(session.title)}\n\nA prototype made with GitHub Copilot in Replica.\n\n[Open the prototype](${preview}) (view-only)\n\n## Brief\n\n${brief}\n\n## Copilot's plan\n\nWill build:\n${list(planned?.willBuild)}\n\nWon't touch:\n${list(planned?.wontTouch)}\n\n## Files\n\n- \`screen.json\`: the first screen Copilot designed, as structured data the Replica preview renders.\n${doc ? "- `PRD.md`: the product requirements this prototype was made from.\n" : ""}`
+  const readme = `# ${quiet(session.title)}\n\nA prototype made with GitHub Copilot in Replica.\n\n[Open the prototype](${preview}) (view-only)\n\nDesign system: ${designSystemFor(session.designSystem).name} (Replica preview adapter).\n\n## Brief\n\n${brief}\n\n## Copilot's plan\n\nWill build:\n${list(planned?.willBuild)}\n\nWon't touch:\n${list(planned?.wontTouch)}\n\n## Files\n\n- \`screen.json\`: the first screen Copilot designed, as structured data the Replica preview renders.\n${doc ? "- `PRD.md`: the product requirements this prototype was made from.\n" : ""}`
   const files: PrFile[] = [
     { path: `${folder}/README.md`, content: readme },
     {
