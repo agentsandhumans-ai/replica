@@ -12,6 +12,7 @@ import {
 import { briefFrom, chatHistory } from "./conversation"
 import { idledOut } from "./idle"
 import { withRecovery } from "./seat-recovery"
+import { designSystemFor, designSystemPayload, type DesignSystem } from "./design-system"
 import {
   CHANNEL_TYPES,
   TIDY_MAX,
@@ -1672,6 +1673,13 @@ export class CopilotSeat extends Container<Env> {
     return hit
   }
   // Everything the person configured, for one Copilot request. The only way setup reaches a plan, build, fix or chat.
+  // The design system Copilot designs in, picked by the DESIGN_SYSTEM project default (src/design-system.ts).
+  private async designSystem(): Promise<DesignSystem> {
+    const item = (await this.getCustom()).find(
+      (i) => i.on && i.kind === "env" && i.name === "DESIGN_SYSTEM",
+    )
+    return designSystemFor(item?.text)
+  }
   private async teamSetup(
     repo: string | undefined,
     lenses: string[],
@@ -2490,6 +2498,7 @@ export class CopilotSeat extends Container<Env> {
         body: JSON.stringify({
           brief: brief.slice(0, 7500),
           plan: null,
+          designSystem: designSystemPayload(await this.designSystem()),
           ...(figmaFrameFor(t) ? { figma: figmaFrameFor(t) } : {}),
           ...(t.screen ? { current: t.screen, change } : change ? { change } : {}),
           ...(image ? { image } : {}),
@@ -3753,6 +3762,7 @@ export class CopilotSeat extends Container<Env> {
             brief,
             team: [setup.text, setup.use].filter(Boolean).join("\n\n"),
             plan,
+            designSystem: designSystemPayload(await this.designSystem()),
             ...((session as { figmaFrame?: unknown }).figmaFrame
               ? { figma: (session as { figmaFrame?: unknown }).figmaFrame }
               : {}),

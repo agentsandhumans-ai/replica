@@ -92,6 +92,7 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
 | `src/index.ts` | Worker routes, sign-in, the `CopilotSeat` Durable Object |
 | `src/mcp.ts` | The MCP server |
 | `src/github-app.ts` | Create PR through the GitHub App |
+| `src/design-system.ts` | The design system Copilot designs in, picked by the `DESIGN_SYSTEM` project default ([docs/design-systems.md](docs/design-systems.md)) |
 | `container/server.mjs` | Copilot SDK runtime: brief, screen, PRD and chat jobs |
 | `src/inbox.ts` | Copilot in the inbox and Slack / Teams channels: what is sent, what is accepted |
 | `public/` | The app: `app.js`, `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |
