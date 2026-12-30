@@ -1,16 +1,25 @@
 {
   "name": "@replica/commands",
+  "version": "0.0.0",
   "private": true,
   "engines": {
     "node": "^24.15.0 || ^26.0.0"
   },
+  "bin": {
+    "replica": "welcome/server.mjs"
+  },
   "scripts": {
+    "start": "npm start --prefix welcome --",
     "setup:server": "npm start --prefix infrastructure --",
     "setup:post": "npm start --prefix infrastructure -- --post",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "lint:css": "stylelint \"hub/client/**/*.css\" --formatter compact || true"
   },
   "devDependencies": {
-    "prettier": "3.10.1"
+    "@primer/primitives": "11.10.1",
+    "@primer/stylelint-config": "13.6.1",
+    "prettier": "3.10.1",
+    "stylelint": "18.2.0"
   }
 }

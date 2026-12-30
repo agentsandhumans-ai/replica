@@ -1,4 +1,8 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 import { reviewThreadInclude } from "../types.ts"
 
 export function collaborationInclude(userId: string) {
@@ -29,7 +33,10 @@ export function eligibleReviewPrototype(
     registeredAt: { not: null },
     branchDeletedAt: null,
     replica: false,
-    branchName: { notIn: [repository.defaultBranch, "replica/install-workflow"] },
+    branchName: {
+      notIn: [repository.defaultBranch, workflowInstallBranch],
+      not: { startsWith: branchExclusionProposalBranchPrefix },
+    },
   }
 }
 
@@ -175,9 +182,11 @@ export async function saveReviewActivity(
   },
 ) {
   if (activity.deleteMessage) {
-    await transaction.reviewNotification.deleteMany({ where: { commentId: activity.commentId } })
-    await transaction.reviewMention.deleteMany({ where: { commentId: activity.commentId } })
-    await transaction.reviewReaction.deleteMany({ where: { commentId: activity.commentId } })
+    // Mentions and reactions stay until the undo window ends, so Undo can restore them.
+    // Notices for the message, and for every reply of a deleted thread, end immediately.
+    await transaction.reviewNotification.deleteMany({
+      where: { comment: { OR: [{ id: activity.commentId }, { rootId: activity.commentId }] } },
+    })
     return
   }
   if (activity.mentionIdsRemoved.length) {

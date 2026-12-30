@@ -1,5 +1,5 @@
 import { HistoryIcon, LinkExternalIcon, ScreenFullIcon } from "@primer/octicons-react"
-import { Stack } from "@primer/react-brand"
+import { IconButton, Stack } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -7,8 +7,7 @@ import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
-import { HubEmptyState } from "@components/hub-empty-state"
-import { HubIconButton } from "@components/hub-icon-button"
+import { Blankslate } from "@primer/react/experimental"
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
@@ -26,6 +25,7 @@ import { createPrototypeSubmission } from "@utils/create-prototype-submission"
 import { createPreviewPrototypePrompt } from "@utils/create-preview-prototype-prompt"
 import { previewLogicalPathname } from "@utils/preview-logical-pathname"
 import { readPreviewReturnPath } from "@utils/read-preview-return-path"
+import { reviewCommentVisibilityCopy } from "@utils/review-comment/en"
 
 import { PrototypeDescriptionDialog } from "./prototype-description-dialog"
 import type { PrototypePreviewOnlyPageProps, PrototypesShowPageProps } from "./types"
@@ -41,6 +41,8 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     review,
     reviewUnavailableLabel,
     initialComposerExpanded = false,
+    onCommentDraftChange,
+    pendingCommentNavigation,
     onNotificationMessageOpened,
     onOpenApp,
     authorizeHandoff,
@@ -90,21 +92,41 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       : data.narrowScreenshotUrl
   const savedScreenshot = desktopScreenshot ?? narrowScreenshot
   const selectedThread = review?.selectedThread
+  const reviewDraftOpen = bridge.selectedAnchor !== null || Boolean(review?.conversationDraftActive)
+  const canToggleCommentVisibility = Boolean(review?.threads.length)
+  const commentsVisible = review?.showPins || review?.sidebarOpen || Boolean(selectedThread)
   const reviewControls: PrototypeWorkspaceHeaderProps["reviewControls"] = review
     ? {
         bridgeReady: bridge.ready && Boolean(data.selectedBuild),
+        canCreateComment: !data.reviewReadOnly,
+        menuLabel: reviewCommentVisibilityCopy.menuLabel,
         selectionBlocked:
-          Boolean(data.reviewReadOnly) ||
-          bridge.selectedAnchor !== null ||
-          review.conversationDraftActive,
+          reviewDraftOpen || (Boolean(data.reviewReadOnly) && !canToggleCommentVisibility),
         selecting: bridge.selecting,
+        shortcuts: !data.reviewReadOnly,
+        visibilityAction: canToggleCommentVisibility
+          ? {
+              label: commentsVisible
+                ? reviewCommentVisibilityCopy.hideLabel
+                : reviewCommentVisibilityCopy.showLabel,
+              onToggle: () => {
+                if (reviewDraftOpen) return
+
+                review.setShowPins(!commentsVisible)
+                if (commentsVisible) {
+                  review.setSidebarOpen(false)
+                  if (selectedThread) review.closeThread()
+                }
+              },
+            }
+          : undefined,
         onCancelSelection: bridge.cancelSelection,
         onStartSelection: review.startSelection,
         commentCount: review.threads.length,
         hasUnreadComments:
           Boolean(data.reviewComments.supportsReadState) &&
           review.threads.some((thread) => thread.unread),
-        sidebarToggleBlocked: bridge.selectedAnchor !== null || review.conversationDraftActive,
+        sidebarToggleBlocked: reviewDraftOpen,
         sidebarOpen: review.sidebarOpen,
         onToggleSidebar: review.toggleSidebar,
         copy: data.reviewComments.copy,
@@ -179,7 +201,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         <form method="post" action={data.privatePreviewUrl} target="_blank" rel="noopener">
           <input type="hidden" name="start" value="one-click" />
           <input type="hidden" name="buildId" value={data.privatePreviewBuildId} />
-          <HubIconButton
+          <IconButton
             type="submit"
             icon={LinkExternalIcon}
             aria-label={data.openPrivatePreviewInNewTabLabel}
@@ -189,7 +211,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           />
         </form>
         {data.inlinePreviewUrl ? (
-          <HubIconButton
+          <IconButton
             icon={ScreenFullIcon}
             aria-label={data.minimizeHubLabel}
             description={data.minimizeHubLabel}
@@ -259,7 +281,12 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           onEdit={async (commentId, body) =>
             Boolean(await review.comments.editComment(commentId, body))
           }
-          onDelete={async (commentId) => Boolean(await review.comments.deleteComment(commentId))}
+          onDelete={review.deleteComment}
+          onRestore={
+            data.reviewReadOnly
+              ? undefined
+              : async (commentId) => Boolean(await review.comments.restoreComment(commentId))
+          }
           onResolve={async () =>
             Boolean(await review.comments.resolveThread(selectedThread.root.id))
           }
@@ -329,6 +356,9 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
           copy={data.reviewComments.copy}
           creating={review.comments.mutation?.kind === "create"}
+          returnFocusRef={iframeRef}
+          onDraftChange={onCommentDraftChange}
+          pendingNavigation={pendingCommentNavigation}
           onSubmit={review.createComment}
           onDiscard={review.bridge.clearSelection}
         />
@@ -439,11 +469,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                       narrowScreenshot={narrowScreenshot}
                     />
                   ) : (
-                    <HubEmptyState
-                      visual={<HistoryIcon size={24} />}
-                      heading={data.emptyHeading}
-                      description={data.emptyLabel}
-                    />
+                    <div className="review-shell__empty-state">
+                      <Blankslate spacious role="status" aria-live="polite">
+                        <Blankslate.Visual aria-hidden="true">
+                          <HistoryIcon size={24} />
+                        </Blankslate.Visual>
+                        <Blankslate.Heading as="h2">{data.emptyHeading}</Blankslate.Heading>
+                        <Blankslate.Description>{data.emptyLabel}</Blankslate.Description>
+                      </Blankslate>
+                    </div>
                   )}
                   {privatePreviewActions}
                   {conversation}
@@ -501,6 +535,9 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                   onShowPinsChange={review.setShowPins}
                   onRetry={review.comments.refreshComments}
                   onSelect={review.selectThread}
+                  deletedThreads={review.deletedThreads}
+                  restoreDisabled={review.comments.mutation !== null}
+                  onRestoreThread={data.reviewReadOnly ? undefined : review.restoreThread}
                 />
               </div>
             ) : null}

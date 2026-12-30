@@ -1,7 +1,7 @@
 import { createRef, useEffect, useRef, useState } from "react"
 import type { ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { within } from "storybook/test"
+import { expect, within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
@@ -11,7 +11,7 @@ import {
   repliedReviewThread,
   singleReviewThread,
 } from "@/storybook/fixtures/review/comments"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { reviewCommentsCopy, reviewCommentVisibilityCopy } from "@utils/review-comment/en"
 import type { ReviewReply } from "@utils/review-comment/types"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
 import { mona, octocat } from "@/storybook/fixtures/users"
@@ -198,6 +198,7 @@ function reviewState(
       createReply: noComment,
       editComment: noComment,
       deleteComment: noComment,
+      restoreComment: noComment,
       resolveThread: noComment,
       reopenThread: noComment,
       addReaction: noComment,
@@ -207,6 +208,9 @@ function reviewState(
     },
     conversationDraftActive: false,
     createComment: unsuccessfulAction,
+    deleteComment: unsuccessfulAction,
+    deletedThreads: [],
+    restoreThread: unsuccessfulAction,
     filters: defaultReviewFilters,
     participants: [octocat, mona],
     selectedAnchorPoint: null,
@@ -280,7 +284,6 @@ function DetailsStory({
 
 function ReplyRetryStory(args: PrototypesShowPageProps) {
   const [thread, setThread] = useState(repliedReviewThread)
-  const [draftActive, setDraftActive] = useState(false)
   const failedOnce = useRef(false)
 
   return (
@@ -290,8 +293,6 @@ function ReplyRetryStory(args: PrototypesShowPageProps) {
         ...args.review,
         threads: [thread],
         visibleThreads: [thread],
-        conversationDraftActive: draftActive,
-        setConversationDraftActive: setDraftActive,
         comments: {
           ...args.review.comments,
           createReply: (rootId, body) => {
@@ -626,7 +627,7 @@ export const DetailsSaveRetry: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details" }))
     const editor = within(await canvas.findByRole("dialog", { name: "Edit prototype details" }))
-    const name = editor.getByRole("textbox", { name: "Name" })
+    const name = editor.getByRole("textbox", { name: /^Name/ })
     const description = editor.getByRole("textbox", { name: "Description" })
     const startPage = editor.getByRole("textbox", { name: "Start page (optional)" })
     await userEvent.clear(name)
@@ -726,6 +727,9 @@ export const RateLimitedWithDraft: Story = {
       canvas.getByRole("textbox", { name: reviewCommentsCopy.replyLabel }),
       "Please keep this unsent reply while I wait to retry.",
     )
+    await expect(
+      canvas.getByRole("button", { name: reviewCommentVisibilityCopy.menuLabel }),
+    ).toBeDisabled()
   },
 }
 
@@ -829,6 +833,27 @@ export const ConversationWithCommentsClosed: Story = {
       threads: [readThread],
       visibleThreads: [readThread],
     }),
+  },
+}
+
+export const CommentsHidden: Story = {
+  args: {
+    review: reviewState({
+      sidebarOpen: true,
+      threads: [singleReviewThread, secondReviewThread],
+      visibleThreads: [singleReviewThread, secondReviewThread],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const actions = canvas.getByRole("button", { name: reviewCommentVisibilityCopy.menuLabel })
+    await userEvent.click(actions)
+    await userEvent.click(
+      await canvas.findByRole("menuitem", {
+        name: reviewCommentVisibilityCopy.hideLabel,
+      }),
+    )
+    await userEvent.click(actions)
+    await canvas.findByRole("menuitem", { name: reviewCommentVisibilityCopy.showLabel })
   },
 }
 

@@ -1,41 +1,20 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading, IconButton, VisuallyHidden } from "@primer/react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import { ReviewThreadReplyForm } from "@features/review-thread-reply-form"
 import { ReviewThreadMessage } from "@features/review-thread-message"
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { ReviewConversationFrame } from "@components/review-conversation-frame"
 import { useEmojiBurst } from "@hooks/use-emoji-burst"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { useReviewThreadConversation } from "@hooks/use-review-thread-conversation"
 import { useReviewError } from "@hooks/use-review-error"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 
 import type { ReviewThreadConversationProps } from "./types"
-
 import "./styles.css"
-
-function updateMenuRoom(button: HTMLElement) {
-  const menu = button.closest<HTMLElement>('[data-testid="ActionMenu"]')
-  if (!menu) return
-
-  const bounds = button.getBoundingClientRect()
-  const shell = button.closest(".review-shell")?.getBoundingClientRect()
-  const top = Math.max(0, shell?.top ?? 0)
-  const bottom = Math.min(window.innerHeight, shell?.bottom ?? window.innerHeight)
-  // Brand's anchor offset and small-menu margin each add 4px.
-  const menuSpacing = 8
-  menu.style.setProperty(
-    "--review-thread-menu-room-top",
-    `${Math.max(0, bounds.top - top - menuSpacing)}px`,
-  )
-  menu.style.setProperty(
-    "--review-thread-menu-room-bottom",
-    `${Math.max(0, bottom - bounds.bottom - menuSpacing)}px`,
-  )
-}
 
 export function ReviewThreadConversation({
   thread,
@@ -53,6 +32,7 @@ export function ReviewThreadConversation({
   onReply,
   onEdit,
   onDelete,
+  onRestore,
   onResolve,
   onReopen,
   onAddReaction,
@@ -62,8 +42,8 @@ export function ReviewThreadConversation({
   failureDetail,
 }: ReviewThreadConversationProps) {
   const headingId = useId()
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
-  const messagesScrollTopRef = useRef(0)
   const openedActivityVersionRef = useRef(thread.root.activityVersion)
   const focusedNotificationMessage = useRef<number | undefined>(undefined)
   const openedNotification = useRef<number | undefined>(undefined)
@@ -86,6 +66,7 @@ export function ReviewThreadConversation({
     onReply,
     onEdit,
     onDelete,
+    onRestore,
     onResolve,
     onReopen,
   })
@@ -123,14 +104,15 @@ export function ReviewThreadConversation({
       state.confirmingEditDiscard,
       state.replyFailed,
       state.editFailed,
-      state.deleteFailed,
+      state.deleteFailedId,
+      state.restoreFailedId,
       state.resolutionFailed,
       state.editingCommentId,
       state.confirmingDeleteId,
       state.resolved,
       readFailed,
       unreadFailed,
-      thread.replies.length,
+      thread.replies.map((reply) => (reply.deletedAt ? "d" : "l")).join(""),
       thread.participants.length,
       comments.map((comment) => comment.reactions.length).join(","),
     ].join(":"),
@@ -147,14 +129,9 @@ export function ReviewThreadConversation({
             )
           : copy.resolvedReplyBlockedLabel
       : null
-
   const focusCloseButton = useCallback(() => {
-    // Brand Button does not forward the ref without a Tooltip wrapper.
-    cardRef.current
-      ?.querySelector<HTMLButtonElement>(".review-thread-conversation__close")
-      ?.focus({ preventScroll: true })
-  }, [cardRef])
-
+    closeButtonRef.current?.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     if (state.confirmingDiscard) {
       cardRef.current
@@ -169,17 +146,14 @@ export function ReviewThreadConversation({
     }
     wasConfirmingDiscardRef.current = state.confirmingDiscard
   }, [cardRef, state.confirmingDiscard, state.editingCommentId])
-
   useEffect(() => {
     const activeElement = document.activeElement
     previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null
     focusCloseButton()
-
     return () => {
       if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus()
     }
   }, [focusCloseButton])
-
   useEffect(() => {
     const openedActivityVersion = openedActivityVersionRef.current
     if (
@@ -190,7 +164,6 @@ export function ReviewThreadConversation({
     ) {
       return
     }
-
     attemptedReadVersionRef.current = openedActivityVersion
     readPendingRef.current = true
     setReadPending(true)
@@ -202,7 +175,6 @@ export function ReviewThreadConversation({
         setReadPending(false)
       })
   }, [onMarkRead, thread.unread, thread.root.viewerLastSeenActivityVersion])
-
   useEffect(() => {
     if (!notificationId || !notificationMessageId) return
     const target = cardRef.current?.querySelector<HTMLElement>('[data-notification-target="true"]')
@@ -217,12 +189,10 @@ export function ReviewThreadConversation({
       onNotificationMessageOpened(notificationMessageId)
     }
   }, [cardRef, notificationId, notificationMessageId, onNotificationMessageOpened, thread])
-
   async function markUnread() {
     if (!onMarkUnread || readPendingRef.current || unreadPendingRef.current || mutation !== null) {
       return
     }
-
     attemptedReadVersionRef.current = openedActivityVersionRef.current
     unreadPendingRef.current = true
     setUnreadPending(true)
@@ -238,14 +208,12 @@ export function ReviewThreadConversation({
       setUnreadPending(false)
     }
   }
-
   useEffect(() => {
     function dismiss() {
       if (state.confirmingDiscard) actions.keepDraft()
       else if (state.confirmingEditDiscard) actions.keepEdit()
       else actions.requestDismissal()
     }
-
     function handleEscape(event: KeyboardEvent) {
       if (
         event.key !== "Escape" ||
@@ -253,28 +221,26 @@ export function ReviewThreadConversation({
         event.isComposing ||
         cardRef.current?.querySelector('[role="menu"]') ||
         (event.target instanceof Element &&
-          event.target.closest('[role="menu"], [role="dialog"], dialog'))
+          event.target.closest(`[role="menu"], ${dialogRoleSelector}, dialog`))
       ) {
         return
       }
-
       event.preventDefault()
       dismiss()
     }
-
     function handlePreviewDismissal() {
       const active = document.activeElement
       if (
         cardRef.current?.querySelector('[role="menu"]') ||
         (active instanceof Element &&
           (active.closest('[role="menu"]') ||
-            (active.closest('[role="dialog"], dialog') && !cardRef.current?.contains(active))))
+            (active.closest(`${dialogRoleSelector}, dialog`) &&
+              !cardRef.current?.contains(active))))
       ) {
         return
       }
       dismiss()
     }
-
     document.addEventListener("keydown", handleEscape)
     window.addEventListener("replica:review-dismiss", handlePreviewDismissal)
     return () => {
@@ -282,7 +248,6 @@ export function ReviewThreadConversation({
       window.removeEventListener("replica:review-dismiss", handlePreviewDismissal)
     }
   }, [actions, cardRef, state.confirmingDiscard, state.confirmingEditDiscard])
-
   return (
     <ReviewConversationFrame
       ref={cardRef}
@@ -298,7 +263,6 @@ export function ReviewThreadConversation({
         ) {
           return
         }
-
         event.preventDefault()
         if (state.confirmingDiscard) actions.keepDraft()
         else if (state.confirmingEditDiscard) actions.keepEdit()
@@ -307,7 +271,7 @@ export function ReviewThreadConversation({
     >
       <div className="review-thread-conversation__layout">
         <header className="review-thread-conversation__header">
-          <Heading as="h2" size="6" id={headingId}>
+          <Heading as="h2" id={headingId} variant="small">
             {copy.threadHeading}
           </Heading>
 
@@ -332,17 +296,18 @@ export function ReviewThreadConversation({
           "commentId" in mutation &&
           mutation.commentId === thread.root.id &&
           (mutation.kind === "resolve" || mutation.kind === "reopen") ? (
-            <HubVisuallyHidden role="status">
+            <VisuallyHidden role="status">
               {state.resolved ? copy.reopeningLabel : copy.resolvingLabel}
-            </HubVisuallyHidden>
+            </VisuallyHidden>
           ) : null}
 
-          <HubIconButton
+          <IconButton
+            ref={closeButtonRef}
             icon={XIcon}
             aria-label={copy.backToCommentsLabel}
             title={copy.backToCommentsLabel}
+            unsafeDisableTooltip
             variant="invisible"
-            className="review-thread-conversation__close"
             onClick={actions.requestDismissal}
           />
         </header>
@@ -376,44 +341,27 @@ export function ReviewThreadConversation({
 
         <div
           className="review-thread-conversation__messages"
-          onClickCapture={(event) => {
-            if (!(event.target instanceof Element)) return
-            const button = event.target.closest<HTMLElement>(
-              'button[data-testid="ActionMenu-button"]',
-            )
-            if (button && event.currentTarget.contains(button)) {
-              messagesScrollTopRef.current = event.currentTarget.scrollTop
-              updateMenuRoom(button)
-            }
-          }}
           onScroll={(event) => {
-            const scrollTop = event.currentTarget.scrollTop
-            const delta = scrollTop - messagesScrollTopRef.current
-            messagesScrollTopRef.current = scrollTop
-            if (delta === 0) return
-
             const paneBounds = event.currentTarget.getBoundingClientRect()
-            event.currentTarget.querySelectorAll<HTMLElement>('[role="menu"]').forEach((menu) => {
-              const button = menu
-                .closest('[data-testid="ActionMenu"]')
-                ?.querySelector<HTMLElement>('button[data-testid="ActionMenu-button"]')
-              if (!button) return
-
-              const buttonBounds = button.getBoundingClientRect()
-              if (
-                paneBounds.height > 0 &&
-                (buttonBounds.bottom <= paneBounds.top || buttonBounds.top >= paneBounds.bottom)
-              ) {
-                const menuHadFocus = menu.contains(document.activeElement)
-                button.click()
-                if (menuHadFocus) focusCloseButton()
-                return
-              }
-
-              const top = Number.parseFloat(menu.style.top)
-              if (Number.isFinite(top)) menu.style.top = `${top - delta}px`
-              updateMenuRoom(button)
-            })
+            event.currentTarget
+              .querySelectorAll<HTMLButtonElement>(
+                "[data-review-message-actions][aria-expanded=true]",
+              )
+              .forEach((button) => {
+                const buttonBounds = button.getBoundingClientRect()
+                if (
+                  paneBounds.height > 0 &&
+                  (buttonBounds.bottom <= paneBounds.top || buttonBounds.top >= paneBounds.bottom)
+                ) {
+                  const menuId = button.getAttribute("aria-controls")
+                  const menuHadFocus = menuId
+                    ? document.getElementById(menuId)?.contains(document.activeElement)
+                    : false
+                  // Finish the menu's focus restoration before leaving the clipped anchor.
+                  flushSync(() => button.click())
+                  if (menuHadFocus) focusCloseButton()
+                }
+              })
           }}
         >
           {comments.map((comment) => (
@@ -437,9 +385,20 @@ export function ReviewThreadConversation({
               saving={mutation?.kind === "edit" && mutation.commentId === comment.id}
               confirmingDelete={state.confirmingDeleteId === comment.id}
               deleting={mutation?.kind === "delete" && mutation.commentId === comment.id}
-              deleteFailed={state.confirmingDeleteId === comment.id && state.deleteFailed}
+              deleteFailed={state.deleteFailedId === comment.id}
               editFailureDetail={failureDetail?.("edit", comment.id)}
               deleteFailureDetail={failureDetail?.("delete", comment.id)}
+              threadHasReplies={thread.replies.some((reply) => reply.deletedAt === null)}
+              undoing={mutation?.kind === "restore" && mutation.commentId === comment.id}
+              undoFailed={state.restoreFailedId === comment.id}
+              undoFailureDetail={failureDetail?.("restore", comment.id)}
+              onUndo={
+                onRestore && !readOnly
+                  ? () => {
+                      void actions.restoreComment(comment.id)
+                    }
+                  : undefined
+              }
               reactionFailureDetail={failureDetail?.("reaction", comment.id)}
               actionsDisabled={
                 readOnly ||

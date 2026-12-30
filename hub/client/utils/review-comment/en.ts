@@ -1,5 +1,17 @@
 import type { ReviewCommentsCopy } from "./types"
 
+export const reviewCommentVisibilityCopy = {
+  menuLabel: "Comment actions",
+  hideLabel: "Hide comments",
+  showLabel: "Show comments",
+}
+
+export const canvasCommentDraftCopy = {
+  navigationBlocked: "Post or discard your comment before changing the preview.",
+  targetMoved:
+    "The preview moved to a different page. This draft still belongs to the original page.",
+}
+
 export const reviewCommentsCopy: ReviewCommentsCopy = {
   heading: "Comments",
   closeLabel: "Close comments",
@@ -45,7 +57,15 @@ export const reviewCommentsCopy: ReviewCommentsCopy = {
   resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
   editedLabel: "Edited",
   localOnlyLabel: "Only on this device",
+  deletedLabel: "Deleted",
   deletedCommentLabel: "Comment deleted",
+  deletedReplyLabel: "Reply deleted",
+  deletedThreadLabel: "Thread deleted",
+  onlyVisibleToYouLabel: "Only visible to you",
+  undoLabel: "Undo",
+  undoActionLabel: "Undo deleting comment by %{author}",
+  undoingLabel: "Restoring comment",
+  undoErrorLabel: "The comment could not be restored.",
   addReactionLabel: "Add reaction",
   reactionCountOneLabel: "%{reaction}, 1 reaction",
   reactionCountOtherLabel: "%{reaction}, %{count} reactions",
@@ -66,13 +86,15 @@ export const reviewCommentsCopy: ReviewCommentsCopy = {
   commentActionsLabel: "Actions for comment by %{author}",
   editLabel: "Edit",
   deleteLabel: "Delete",
+  deleteThreadLabel: "Delete thread",
   editCommentLabel: "Edit comment",
   saveEditLabel: "Save",
   savingEditLabel: "Saving comment",
   cancelEditLabel: "Cancel",
   editErrorLabel: "The comment could not be updated.",
   deleteHeading: "Delete this comment?",
-  deletePromptLabel: "Deleted comment text cannot be recovered.",
+  deletePromptLabel: "This comment is only on this device. Deleting it cannot be undone.",
+  deleteSavedPromptLabel: "Deleting this comment cannot be undone.",
   confirmDeleteLabel: "Delete",
   deletingLabel: "Deleting comment",
   deleteErrorLabel: "The comment could not be deleted.",

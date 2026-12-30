@@ -1,7 +1,8 @@
 import { useId } from "react"
 import type { CSSProperties } from "react"
 
-import { HubVisuallyHidden } from "../../hub-visually-hidden"
+import { VisuallyHidden } from "@primer/react"
+
 import { formatHubValue } from "../format"
 import type { HubValueFormat } from "../format"
 import { hubDataVizColor } from "../palette"
@@ -64,7 +65,7 @@ export function HubProgressMeter({
       </div>
       {loading ? (
         <span role="status" className="hub-meter__track hub-chart__skeleton-line">
-          <HubVisuallyHidden>Loading {label}</HubVisuallyHidden>
+          <VisuallyHidden>Loading {label}</VisuallyHidden>
         </span>
       ) : (
         <>

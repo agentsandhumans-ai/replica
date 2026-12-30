@@ -1,9 +1,8 @@
 import { useId } from "react"
 import type { CSSProperties } from "react"
 
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, Text, VisuallyHidden } from "@primer/react"
 
-import { HubVisuallyHidden } from "../../hub-visually-hidden"
 import { formatHubValue } from "../format"
 import type { HubValueFormat } from "../format"
 import { hubDataVizColor } from "../palette"
@@ -92,11 +91,21 @@ export function HubGauge({
       style={{ "--hub-series-color": hubDataVizColor(hue) } as CSSProperties}
     >
       <div className="hub-chart__heading">
-        <Heading as={`h${headingLevel}`} size="6" id={labelId} className="hub-kpi-tile__label">
+        <Heading
+          as={`h${headingLevel}`}
+          variant="small"
+          id={labelId}
+          className="hub-kpi-tile__label"
+        >
           {label}
         </Heading>
         {description ? (
-          <Text as="p" size="200" variant="muted" id={descriptionId} className="hub-chart__summary">
+          <Text
+            as="p"
+            size="large"
+            id={descriptionId}
+            className="primer-text-muted hub-chart__summary"
+          >
             {description}
           </Text>
         ) : null}
@@ -104,7 +113,7 @@ export function HubGauge({
       {loading ? (
         <div className="hub-gauge__dial">
           <span role="status">
-            <HubVisuallyHidden>Loading {label}</HubVisuallyHidden>
+            <VisuallyHidden>Loading {label}</VisuallyHidden>
           </span>
           <svg className="hub-gauge__svg" viewBox="0 0 200 108" aria-hidden="true">
             <path className="hub-gauge__skeleton" d={bandPath(0, 1)} />

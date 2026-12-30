@@ -28,6 +28,8 @@ const prototypeHtml = `<!doctype html>
         if (source !== window.parent || data?.type !== "replica:canvas:request-ready") return
         for (const key of ["commentShortcut", "selectionShortcut"])
           if (typeof data[key] === "boolean") document.documentElement.dataset[key] = String(data[key])
+        if (data.commentShortcut === true)
+          document.documentElement.dataset.commentShortcutNonce = data.nonce
       })
       function toggleMenu() {
         const current = document.getElementById("project-menu")
@@ -88,8 +90,12 @@ async function withReviewCanvas(label, run, initialHub = {}) {
         comments: page.getByRole("button", { name: /^Comments, \d/ }),
         sidebar: page.getByRole("complementary", { name: reviewCommentsCopy.heading }),
         addComment: page.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }),
-        cancelComment: page.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
-        pick: page.getByRole("button", { name: "Pick & polish", exact: true }),
+        cancelComment: page
+          .getByRole("group", { name: reviewCommentsCopy.heading, exact: true })
+          .getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        pick: page
+          .getByRole("group", { name: "Pick & polish", exact: true })
+          .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ }),
         optionsButton: page.getByRole("button", { name: copy.controls, exact: true }),
         options: page.getByRole("complementary", { name: copy.controls, exact: true }),
         move: page.getByRole("button", { name: copy.controlsMove, exact: true }),
@@ -310,6 +316,150 @@ describe("Canvas keyboard shortcuts", () => {
       for (const key of ["c", "o", "s"]) await page.keyboard.press(key)
       await settle()
       expect(await state()).toEqual({ ...idle, sidebar: "true" })
+    })
+  })
+})
+
+describe("Canvas comment navigation", () => {
+  it("blocks browser navigation until the anchored comment draft is discarded", async () => {
+    await withReviewCanvas("Comment draft navigation", async (canvas) => {
+      const { page, preview, ui, press, setPhase } = canvas
+      page.setDefaultTimeout(10_000)
+      const address = page.getByRole("textbox", { name: copy.browserAddress })
+      const back = page.getByRole("button", { name: copy.browserBack, exact: true })
+      const forward = page.getByRole("button", { name: copy.browserForward, exact: true })
+      const reload = page.getByRole("button", { name: copy.browserReload })
+      const projectName = preview.getByRole("textbox", { name: "Project name" })
+
+      async function expectPreviewPath(pathname) {
+        await expect
+          .poll(() => projectName.evaluate((input) => input.ownerDocument.location.pathname))
+          .toBe(pathname)
+      }
+
+      async function openAddress(pathname) {
+        await address.fill(pathname)
+        await address.press("Enter")
+        await expectPreviewPath(pathname)
+      }
+
+      setPhase("prepare history on both sides of the draft")
+      await openAddress("/projects")
+      await openAddress("/archive")
+
+      const previewOrigin = await projectName.evaluate(() => window.location.origin)
+      const archiveBridge = preview.locator("html[data-comment-shortcut-nonce]")
+      const archiveNonce = await archiveBridge.getAttribute("data-comment-shortcut-nonce")
+      const projectsUrl = new URL("/projects", previewOrigin).href
+      const releaseProjects = Promise.withResolvers()
+      await page.route(
+        projectsUrl,
+        async (route) => {
+          const response = await route.fetch()
+          await releaseProjects.promise
+          await route.fulfill({ response })
+        },
+        { times: 1 },
+      )
+      try {
+        setPhase("wait for the old preview to reply while Back is loading")
+        await Promise.all([
+          page.waitForRequest(
+            (request) => request.url() === projectsUrl && request.isNavigationRequest(),
+          ),
+          back.click(),
+        ])
+        // Keep /archive alive long enough to reply to a real bridge heartbeat.
+        await page.waitForFunction(
+          ({ origin, title, nonce }) =>
+            new Promise((resolve) => {
+              const iframe = document.querySelector(`iframe[title="${title}"]`)
+              function receive(event) {
+                if (
+                  event.source !== iframe?.contentWindow ||
+                  event.origin !== origin ||
+                  event.data?.type !== "replica:canvas:ready" ||
+                  event.data.nonce !== nonce ||
+                  event.data.route?.pathname !== "/archive"
+                )
+                  return
+                window.removeEventListener("message", receive)
+                resolve(true)
+              }
+              window.addEventListener("message", receive)
+            }),
+          { origin: previewOrigin, title: copy.prototypeFrameTitle(name), nonce: archiveNonce },
+        )
+      } finally {
+        releaseProjects.resolve()
+      }
+      await expectPreviewPath("/projects")
+
+      setPhase("open an anchored comment")
+      await expect.poll(() => ui.addComment.isEnabled()).toBe(true)
+      await press("canvas", "c")
+      await ui.cancelComment.waitFor()
+      // The selection surface receives this pointer click over the preview button.
+      await preview.locator('[data-replica-canvas-bridge][style*="cursor: crosshair"]').waitFor()
+      await preview.getByRole("button", { name: "Save", exact: true }).click({ force: true })
+      const composer = page.getByRole("dialog", { name: reviewCommentsCopy.composerHeading })
+      await composer
+        .getByRole("textbox", { name: reviewCommentsCopy.composerLabel })
+        .fill("Make Save clearer.")
+
+      setPhase("block Back, Forward, Reload and the address input")
+      for (const control of [back, forward, reload, address]) {
+        expect.soft(await control.isDisabled(), `${control} should block navigation`).toBe(true)
+      }
+
+      setPhase("discard the draft")
+      await composer
+        .getByRole("button", { name: reviewCommentsCopy.closeComposerLabel })
+        .last()
+        .click()
+      await composer.getByRole("button", { name: reviewCommentsCopy.discardButtonLabel }).click()
+      await composer.waitFor({ state: "detached" })
+
+      setPhase("navigate after discarding the draft")
+      await back.click()
+      await expectPreviewPath("/")
+      await forward.click()
+      await expectPreviewPath("/projects")
+      await projectName.fill("Unsubmitted preview input")
+      await reload.click()
+      await expect.poll(() => projectName.inputValue()).toBe("")
+      await openAddress("/settings")
+    })
+  })
+})
+
+describe("Canvas preview navigation", () => {
+  it("updates the address when the preview navigates after a 204 response", async () => {
+    await withReviewCanvas("Preview navigation after a 204 response", async (canvas) => {
+      const { page, preview, setPhase } = canvas
+      const address = page.getByRole("textbox", { name: copy.browserAddress })
+      const intro = preview.locator("#intro")
+      const noContent = new URL("/no-content", await intro.evaluate(() => window.location.origin))
+      await page.route(noContent.href, (route) =>
+        route.request().resourceType() === "document"
+          ? route.fulfill({ status: 204 })
+          : route.fallback(),
+      )
+
+      setPhase("submit a preview address that returns no content")
+      await address.fill(noContent.pathname)
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url() === noContent.href && response.request().isNavigationRequest(),
+        ),
+        address.press("Enter"),
+      ])
+      expect(response.status()).toBe(204)
+
+      setPhase("follow the route reported by the still-visible preview")
+      await intro.evaluate(() => history.pushState(null, "", "/in-page"))
+      await expect.poll(async () => new URL(await address.inputValue()).pathname).toBe("/in-page")
     })
   })
 })

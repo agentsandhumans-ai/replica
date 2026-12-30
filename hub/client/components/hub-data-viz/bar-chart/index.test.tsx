@@ -33,7 +33,7 @@ describe("HubBarChart()", () => {
   it("shows a table with the same values as the chart", () => {
     render(<HubBarChart {...data} />)
 
-    fireEvent.click(screen.getByRole("radio", { name: "Table" }))
+    fireEvent.click(screen.getByRole("button", { name: "Table" }))
 
     const table = screen.getByRole("table", { name: "Flow health" })
     const rows = within(table).getAllByRole("row")

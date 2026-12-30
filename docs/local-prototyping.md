@@ -7,7 +7,7 @@ You can prototype locally without Hub, Docker, a domain, or a GitHub repository.
 For a quick trial, stop once the app works in the canvas in step 4. Continue through steps 5 and 6 to build with your team's guidance.
 
 - **Joining a team repository?** Follow [Get started with Replica](getting-started.md) instead.
-- **Want an agent to set it up for you?** Point it at [prototype repository setup](prototype-repository-setup.md).
+- **Want an agent to set it up for you?** Point it at [prototype repository setup](../processes/prototype-repository-setup.md).
 
 ## 1. Prepare your computer
 
@@ -16,7 +16,7 @@ Check that you have:
 - **The [GitHub Copilot app](https://github.com/features/ai/github-app)**, installed and signed in.
 - **[Git](https://git-scm.com/)**, with `user.name` and `user.email` configured. The installer uses them for the new repository's first commit.
 - **[Node.js](https://nodejs.org/) and npm**, matching `engines.node` in the chosen starter's `package.json`. npm comes with Node.js.
-- **Bash, `curl`, and `tar`** to download and run the starter installer. On native Windows, use [Git Bash](prototype-repository-setup.md#2-choose-and-create-the-independent-starter).
+- **Bash, `curl`, and `tar`** to download and run the starter installer. On native Windows, use [Git Bash](../processes/prototype-repository-setup.md#2-choose-and-create-the-independent-starter).
 - **`lsof`** on macOS and Linux for canvas server discovery. Windows uses the built-in `netstat` and PowerShell, which **Start dev server** also uses to contain the scripts it starts.
 
 The installer does not install Node.js or change your shell configuration. Creating a local starter does not need GitHub repository access or [GitHub CLI](https://cli.github.com/). Install and sign in to GitHub CLI later, with `gh auth login --hostname github.com`, when you push the repository to GitHub or connect it to Hub; the canvas uses it for branch and Hub checks. You can use a Copilot plan or [connect your own model provider](https://docs.github.com/en/copilot/how-tos/github-copilot-app/use-byok-models).
@@ -47,7 +47,7 @@ The installer creates a new folder, `my-prototype` in the example below. Choose 
 
 4. In Copilot, choose **Sessions → + → Open folder** and open the new folder.
 5. Review `.github/github-app.yml` and the copied `REPLICA.md` before accepting the repository configuration. Session setup can install Copilot CLI if it is missing, install the Replica plugin, and run `npm ci`.
-6. Start a fresh session in the new repository so Copilot discovers its included skills.
+6. Start a fresh session in the new repository so Copilot discovers its included skills. Check that the session shows the new folder's name before you paste a kickoff prompt; a general chat or another project's session can't continue setup.
 
 **If creation fails:** resolve the reported Git identity, signing, or hook error, then retry. The installer doesn't change your Git configuration, and it removes an incomplete folder if the initial commit fails.
 

@@ -4,16 +4,20 @@ import { join } from "node:path"
 import { createArtifactStorage } from "../../../server/domains/artifacts/create-artifact-storage"
 import { prisma } from "../../../server/integrations/prisma"
 
-export async function seedLocalWorkspace(root: string, artifactDirectory: string) {
-  const storage = await createArtifactStorage({
-    provider: "filesystem",
-    directory: artifactDirectory,
-  })
+export async function seedLocalWorkspace(
+  root: string,
+  artifactDirectory: string,
+  { allowUnpinnedDirectory = false }: { allowUnpinnedDirectory?: boolean } = {},
+) {
+  const storage = await createArtifactStorage(
+    { provider: "filesystem", directory: artifactDirectory },
+    { allowUnpinnedDirectory },
+  )
   const welcomeFiles = [
     {
       path: "dist/index.html",
       source:
-        '<!doctype html><html lang="en"><title>Welcome prototype</title><main><h1>Welcome prototype</h1><p id="greeting"></p></main><script src="/options.js"></script></html>',
+        '<!doctype html><html lang="en"><title>Welcome prototype</title><main><h1>Welcome prototype</h1><p id="greeting"></p><label for="visitor-name">Visitor name</label><input id="visitor-name" value="Guest"></main><script src="/options.js"></script></html>',
     },
     {
       path: "dist/options.js",
@@ -52,6 +56,13 @@ render()`,
               pollMs: 250,
               initial: "app",
             },
+          },
+          {
+            id: "visitor-name",
+            label: "Visitor name",
+            type: "text",
+            default: "Guest",
+            binding: { type: "field", selector: "#visitor-name" },
           },
         ],
       }),
