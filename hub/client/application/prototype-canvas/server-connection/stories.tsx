@@ -35,7 +35,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Shows the canvas when no prototype is connected. Fixtures do not inspect or run repository processes.",
+          "Server and script choices use stacked rows, with a primary button only for a single option. Scan again stays below the choices and output. Busy states use a spinner; unavailable startup uses a warning. Fixtures do not inspect or run repository processes.",
       },
     },
   },
@@ -98,7 +98,7 @@ export const Starting: Story = {
   args: { scenario: "starting" },
   play: async ({ canvasElement, userEvent }) => {
     await userEvent.click(
-      await within(canvasElement).findByRole("button", { name: "Start dev server" }),
+      await within(canvasElement).findByRole("button", { name: /^Start dev server/ }),
     )
   },
 }

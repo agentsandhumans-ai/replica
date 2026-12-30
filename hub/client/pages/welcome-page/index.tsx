@@ -1,21 +1,56 @@
 import { useState } from "react"
 
 import { BookIcon, LinkExternalIcon, PlusIcon, QuestionIcon } from "@primer/octicons-react"
-import { Button, Heading, InlineLink, Text } from "@primer/react-brand"
+import { Button, Heading, Link, Text } from "@primer/react"
+import { Card } from "@primer/react/experimental"
 
 import { EnsembleSeatAvatar } from "@components/ensemble-seat-avatar"
 import { HubAlert } from "@components/hub-alert"
-import { PrimerScope } from "@components/primer-scope"
 import { HubToast } from "@components/hub-toast"
 import { HubWorkspace } from "@features/hub-workspace"
 
 import type { WelcomePageData } from "./types"
 import "./styles.css"
 
+/** The four seat avatars, drawn as one group in the card's icon slot. */
+function EnsembleSeats() {
+  return (
+    <span className="welcome-page__seats" aria-hidden="true">
+      <EnsembleSeatAvatar seat="product" size={20} />
+      <EnsembleSeatAvatar seat="forge" size={20} />
+      <EnsembleSeatAvatar seat="loom" size={20} />
+      <EnsembleSeatAvatar seat="echo" size={20} />
+    </span>
+  )
+}
+
 export function WelcomePage({ data }: { data: WelcomePageData }) {
   const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null)
   const createPath =
     data.createPath === undefined ? data.workspace.repository?.newPrototypePath : data.createPath
+  const resources = [
+    {
+      icon: BookIcon,
+      label: data.readmeLabel,
+      description: data.readmeDescription,
+      path: data.readmePath,
+      external: true,
+    },
+    {
+      icon: QuestionIcon,
+      label: data.setupLabel,
+      description: data.setupDescription,
+      path: data.setupPath,
+      external: true,
+    },
+    {
+      icon: PlusIcon,
+      label: data.createLabel,
+      description: createPath ? data.createDescription : data.createUnavailable,
+      path: createPath,
+      external: false,
+    },
+  ]
 
   return (
     <HubWorkspace data={data.workspace}>
@@ -25,10 +60,10 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
             {data.notice ? <HubToast title={data.notice} /> : null}
 
             <header className="welcome-page__introduction">
-              <Heading as="h1" size="2" className="welcome-page__heading">
+              <Heading as="h1" variant="large" className="welcome-page__heading">
                 {data.heading}
               </Heading>
-              <Text as="p" size="300" className="welcome-page__description">
+              <Text as="p" size="large" className="welcome-page__description">
                 {data.description}
               </Text>
             </header>
@@ -67,7 +102,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                 <Heading
                   as="h2"
                   id="welcome-video-heading"
-                  size="5"
+                  variant="medium"
                   className="welcome-page__card-heading"
                 >
                   {data.videoLabel}
@@ -77,9 +112,9 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   {data.videoEmbedUrl && data.videoWatchUrl ? (
                     <>
                       {" "}
-                      <InlineLink href={data.videoWatchUrl} target="_blank" rel="noreferrer">
+                      <Link inline href={data.videoWatchUrl} target="_blank" rel="noreferrer">
                         Watch on YouTube
-                      </InlineLink>
+                      </Link>
                       .
                     </>
                   ) : null}
@@ -96,113 +131,48 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
               <section
                 className={`welcome-page__cards${data.ensemble ? " welcome-page__cards--four" : ""}`}
               >
-                <a
-                  className="welcome-page__card welcome-page__action"
-                  href={data.readmePath}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={data.readmeLabel}
-                >
-                  <BookIcon size={16} aria-hidden="true" />
-                  <div className="welcome-page__action-copy">
-                    <Heading
-                      as="h2"
-                      size="5"
-                      className="welcome-page__card-heading welcome-page__card-heading--external"
-                    >
-                      {data.readmeLabel}
-                      <LinkExternalIcon size={12} aria-hidden="true" />
-                    </Heading>
-                    <Text as="p" className="welcome-page__card-description">
-                      {data.readmeDescription}
-                    </Text>
-                  </div>
-                </a>
-                <a
-                  className="welcome-page__card welcome-page__action"
-                  href={data.setupPath}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={data.setupLabel}
-                >
-                  <QuestionIcon size={16} aria-hidden="true" />
-                  <div className="welcome-page__action-copy">
-                    <Heading
-                      as="h2"
-                      size="5"
-                      className="welcome-page__card-heading welcome-page__card-heading--external"
-                    >
-                      {data.setupLabel}
-                      <LinkExternalIcon size={12} aria-hidden="true" />
-                    </Heading>
-                    <Text as="p" className="welcome-page__card-description">
-                      {data.setupDescription}
-                    </Text>
-                  </div>
-                </a>
-                {createPath ? (
-                  <a
-                    className="welcome-page__card welcome-page__action"
-                    href={createPath}
-                    aria-label={data.createLabel}
-                  >
-                    <PlusIcon size={16} aria-hidden="true" />
-                    <div className="welcome-page__action-copy">
-                      <Heading as="h2" size="5" className="welcome-page__card-heading">
-                        {data.createLabel}
-                      </Heading>
-                      <Text as="p" className="welcome-page__card-description">
-                        {data.createDescription}
-                      </Text>
-                    </div>
-                  </a>
-                ) : (
-                  <div className="welcome-page__card welcome-page__action">
-                    <PlusIcon size={16} aria-hidden="true" />
-                    <div className="welcome-page__action-copy">
-                      <Heading as="h2" size="5" className="welcome-page__card-heading">
-                        {data.createLabel}
-                      </Heading>
-                      <Text as="p" className="welcome-page__card-description">
-                        {data.createUnavailable}
-                      </Text>
-                    </div>
-                  </div>
-                )}
+                {resources.map(({ icon, label, description, path, external }) => (
+                  <Card key={label} padding="regular">
+                    <Card.Icon icon={icon} />
+                    <Card.Heading as="h2">
+                      {path ? (
+                        <Card.Link
+                          href={path}
+                          fullCardHitArea
+                          target={external ? "_blank" : undefined}
+                          rel={external ? "noreferrer" : undefined}
+                        >
+                          {label}
+                          {external ? (
+                            <>
+                              {" "}
+                              <LinkExternalIcon size={12} aria-hidden="true" />
+                            </>
+                          ) : null}
+                        </Card.Link>
+                      ) : (
+                        label
+                      )}
+                    </Card.Heading>
+                    <Card.Description>{description}</Card.Description>
+                  </Card>
+                ))}
                 {data.ensemble ? (
-                  <a
-                    className="welcome-page__card welcome-page__action"
-                    href={data.ensemble.path}
-                    aria-labelledby="welcome-ensemble-heading"
-                    aria-describedby="welcome-ensemble-description"
-                  >
-                    {/* The seat avatars use Primer color tokens, which load inside PrimerScope. */}
-                    <PrimerScope>
-                      <span className="welcome-page__seats" aria-hidden="true">
-                        <EnsembleSeatAvatar seat="product" size={20} />
-                        <EnsembleSeatAvatar seat="forge" size={20} />
-                        <EnsembleSeatAvatar seat="loom" size={20} />
-                        <EnsembleSeatAvatar seat="echo" size={20} />
-                      </span>
-                    </PrimerScope>
-                    <div className="welcome-page__action-copy">
-                      <Heading
-                        as="h2"
-                        size="5"
-                        id="welcome-ensemble-heading"
-                        className="welcome-page__card-heading"
+                  <Card padding="regular">
+                    <Card.Icon icon={EnsembleSeats} className="welcome-page__seats-icon" />
+                    <Card.Heading as="h2">
+                      <Card.Link
+                        href={data.ensemble.path}
+                        fullCardHitArea
+                        aria-describedby="welcome-ensemble-description"
                       >
                         {data.ensemble.label}
-                      </Heading>
-                      <Text
-                        as="p"
-                        id="welcome-ensemble-description"
-                        className="welcome-page__card-description"
-                      >
-                        {data.ensemble.description}
-                      </Text>
-                    </div>
-                  </a>
+                      </Card.Link>
+                    </Card.Heading>
+                    <Card.Description>
+                      <span id="welcome-ensemble-description">{data.ensemble.description}</span>
+                    </Card.Description>
+                  </Card>
                 ) : null}
               </section>
 
@@ -219,7 +189,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   </Text>
                   <Button
                     type="submit"
-                    variant="subtle"
+                    variant="invisible"
                     size="small"
                     aria-describedby="welcome-hide-description"
                   >

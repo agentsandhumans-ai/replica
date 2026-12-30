@@ -73,7 +73,7 @@ Unique database names also isolate simultaneous runs. Before clearing tables, cl
 
 The helpers under `test/` prepare databases before Prisma Client and application code load. They are test infrastructure, not application repositories, integrations, utilities, or domains. Runtime code must not import them.
 
-Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major. Only that command starts the database service.
+Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major.
 
 Job tests use each worker's resolved `DATABASE_URL`, never `TEST_DATABASE_URL`. Close their consumers, queues, and owned connections before the next case's reset; clearing the module cache does not stop running jobs. See [Background jobs](background-jobs.md#tests) for job-specific lifecycle rules.
 
@@ -103,6 +103,59 @@ The test starts the built client and Express on one loopback port with an isolat
 
 The test seeds a small SQL fixture and saved preview bytes, not a Git history. Use the [local Build workflow](development.md#build-local-prototype-repositories) to check Git discovery, Build execution, screenshot capture, and packaging separately. Use [Storybook](storybook.md) to inspect loading, error, and recovery states without an API. Use request and integration tests to verify how HTTP responses, session changes, and saved records produce those states.
 
+## Recorded Hub flows
+
+Use recorded flows to show a Hub or canvas journey and its outcome. Each journey covers one user task across a few pages.
+
+- **Hub navigation:** sign in locally, find a prototype, hide Welcome, and switch themes.
+- **Repository settings:** edit branch exclusions up to the pull request step.
+- **Prototype work:** register a listing, write a prototype brief with details, and open an older Build.
+- **Review and sharing:** review a prototype, manage review comments, work through review notifications, and share a prototype with its options and delete its link.
+- **Security audit:** sign in, sign out, and verify both actions in the Hub audit.
+- **Learnings:** accept a suggested learning from a local store and verify its active state and decision history after returning to the list. Learning settings, evaluations, and Hub agent connections need a GitHub repository ID, so this local journey does not cover them.
+- **Canvas:** approve a connection in Hub, find it from Settings and the older Canvas settings address, revoke it, change, keep and reset canvas Controls, resolve Pick & polish notes and request publication, and send a prototype brief with details.
+
+Each permanently registered `.flow.ts` has a `.coverage.json` sidecar listing the exact files and directories that affect it. Hub CI reads those sidecars from the PR head, records matching journeys, and reports relevant changed paths that match no journey. Add a sidecar when adding a permanent flow.
+
+By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. The Inbox journey seeds one notification of each kind from synthetic collaborators because local sign-in uses one fixed identity. The branch exclusions journey is the exception to unmocked responses: local Hub cannot reach GitHub, so the recorder presents the local repository as GitHub-connected and answers the settings read with synthetic configuration. It blocks the proposal request and stops before **Create pull request**, so it never creates a branch or pull request.
+
+Canvas flows start the packaged canvas server. A stand-in session captures prompts instead of calling Copilot. The Pick & polish stand-in reads the dispatched batch, edits the temporary checkout, and reports results through the extension. This shows how the canvas displays results and updates the preview, not how Copilot applies a skill. The journey then uses synthetic remote status to request publication with an uncommitted file. Nothing commits, pushes, or publishes. The canvas creation journey pairs with local Hub and captures the brief without creating a prototype. Local Hub does not cover hosted sign-in. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
+
+For recording, inspection, and inline PR publication, follow the [Hub flow evidence process](../../processes/record-hub-flow-evidence.md).
+
+The `canvas-review-in-hub` journey pairs the packaged canvas with a real local Hub, posts an anchored comment from the canvas, then opens the same thread on its Build in Hub. `test/with-local-canvas-hub` supplies the two servers, an isolated Git checkout, and a Build at that checkout's HEAD. The recorder follows the canvas's links in one browser tab instead of launching the desktop browser or dispatching work to Copilot.
+
+Use the supported Node version, a disposable PostgreSQL server with `CREATEDB` permission, and installed FFmpeg and ffprobe. Follow the [database setup](#parallel-database-tests).
+
+The recorder builds the application before recording and prints a unique `.local/flow-evidence/run-.../` directory. Each journey contains full-resolution 1280 by 720 MP4/H.264 video and named PNG screenshots under `media/`. `journey.json` names the checkpoints and their outcome. `run.json` records the actual checkout commit, uncommitted changes, and whether source changed during recording. Checkpoints pause briefly after the verified state to make the video readable.
+
+Checkpoint PNGs include the recorder cursor, click ripples, and step caption by default. Pass `{ includeOverlays: false }` as the third argument to `checkpoint` when the screenshot should show only product UI; the recorder hides overlays for that PNG and restores them for the video. Keep the default when the cursor or step caption helps explain the interaction. Await each `checkpoint` before starting the next; the recorder rejects overlapping checkpoints.
+
+Flows receive `pause`, `step`, `hover`, `click`, `drag`, and `press` helpers from `recordFlow`. Call `pause` once a page or interaction state is ready; the next cursor movement waits 300 ms. Use `step` to caption the next action. `hover`, `click`, and `drag` move an arrow cursor over 450 ms and move the real mouse only after it arrives. On arrival the cursor changes to the one shown for the target, as listed below. `click` then waits 300 ms and shows three purple rings. The mouse presses 40 ms after the rings begin and releases at 300 ms to trigger the action. `click` refuses disabled targets; use `hover` to show that a control is unavailable. `drag` shows the open hand on the source, presses, moves a closed hand to the destination over 600 ms, and releases. Main-page navigation restores the arrow in place instead of replaying its movement. `press` shows the key or shortcut in the recording; use it for deliberate keyboard behavior, not routine navigation. Native Playwright action decorations are hidden so they do not add a second cursor or slow the video.
+
+Hover and click read the target's cursor after moving the real mouse, so hover styles apply. If a drop removes its destination, the recording restores the arrow.
+
+Cursor images live in `test/flows/create-recorded-interactions/cursors/`, one SVG per CSS cursor name, drawn at native macOS sizes and scaled 1.75 times. Each image needs `width` and `height` attributes, and its hotspot is set in the recorder.
+
+Outside the drag animation, disabled controls take precedence. Next, the recorder uses an explicit CSS cursor other than `auto` or `default`; unsupported values show the arrow. Otherwise, it infers the cursor from the target, checking draggable elements first, then text inputs, clickable controls, and selectable text. CSS `default` suppresses the selectable-text fallback.
+
+| Cursor        | Shown when                                                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `not-allowed` | The target is a disabled or `aria-disabled="true"` control, or its CSS cursor is `not-allowed` or `no-drop`.                      |
+| `grabbing`    | During `drag`, or the CSS cursor is `grabbing`.                                                                                   |
+| `grab`        | The target is inside a `draggable="true"` element, or the CSS cursor is `grab`.                                                   |
+| `text`        | The target is a text field, text area, editable content or a textbox role, or other selectable text, or the CSS cursor is `text`. |
+| `pointer`     | The target is a link, button, label, select, or clickable role, or the CSS cursor is `pointer`.                                   |
+| `default`     | While the cursor moves, after navigation, and over anything else.                                                                 |
+
+Unlike browsers, recordings show the hand over buttons and the not-allowed cursor over disabled links, so the video shows what the target does.
+
+Failed journeys retain a Playwright trace, failure screenshot, available video and error details under `diagnostics/`; `tests.json` retains Vitest assertions that browser traces do not include. Conversion failures retain the native recording. The automated command records in an owned browser because the canvas does not expose a recording action; it does not attach to the canvas or inherit its authentication.
+
+Upload preparation checks the recorded result, file paths and sizes. Automatic PR Artifacts use a 10 MB limit per file without checking the uploader's GitHub plan or permissions. CI publishes one Artifact per journey to stay within GitHub's 50-attachment limit. For on-demand comment attachments, GitHub allows 10 MB images and 10 MB videos for free plans, or 100 MB videos for eligible paid-plan uploads. The on-demand command detects the owner plan and uploader eligibility. If that information is unavailable, it reports why it uses 10 MB. Oversized evidence fails preparation without clipping or silently degrading the video.
+
+Hub CI's optional **Journey evidence** check compares the pull request with its merge base and records matching registered journeys at the exact pull request head. It reports relevant paths with no matching journey as coverage gaps; it does not run unrelated journeys to fill them. CI does not post inline attachments. If inline media is unavailable, open the check's run summary to download successful recordings and screenshots (14 days), or separate failure diagnostics (3 days). GitHub requires sign-in for artifact downloads and may require approval before running fork workflows. Artifacts on this public repository are not private storage; use synthetic data only. Reruns produce new evidence for that run; use the check for the revision you're reviewing. Failed or missing recordings fail the check, which is not required for merging. Native Windows recording is not validated.
+
 ## Shared code
 
 The extension and build action still use Hub's Controls and canvas code. Keep their checks working:
@@ -119,7 +172,9 @@ npm run canvas:e2e
 
 `npm run canvas:e2e` needs the build action's Playwright Chromium; see [the prototype canvas guide](prototype-canvas.md#contributor-workflow).
 
-On native Windows, run `npm run extension:test:windows` from `hub/` with Git for Windows and a supported Node version. It covers credential renewal, reopening local Notes, discovering a running Starter registration or an unregistered checkout server, and starting a script in a private Job Object and stopping its process tree. The tests use disposable files and local HTTP servers. They do not need Chromium, PostgreSQL, or a full Hub. CI uses the Canvas change detector for this focused job and keeps the full extension suite on Ubuntu.
+On native Windows, run `npm run extension:test:windows` from `hub/` with Git for Windows and a supported Node version. It covers credential renewal, reopening local Notes, discovering a running Starter registration or an unregistered checkout server, starting a script in a private Job Object and stopping its process tree, local review source capture with Git line-ending rules, and command failure reporting. The tests use disposable files, Git repositories, and local HTTP servers. They do not need Chromium, PostgreSQL, or a full Hub. CI uses the Canvas change detector for this focused job and keeps the full extension suite on Ubuntu.
+
+The Job Object tests start in fresh checkouts and use real listener discovery after launch. The native discovery tests cover the separate scan for existing servers. CI gives the Windows job ten minutes to allow for runner setup and slow Windows process queries.
 
 Run `npm run test:local:prepare` from `hub/` to check local Hub setup. The Windows job runs the existing Git Bash and npm entrypoint test using a disposable Starter checkout. It installs Hub test dependencies, but does not start a database or browser.
 

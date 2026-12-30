@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ReviewCommentsCopy, ReviewThread } from "@utils/review-comment/types"
@@ -63,7 +64,15 @@ const COPY: ReviewCommentsCopy = {
   resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
   editedLabel: "Edited",
   localOnlyLabel: "Only on this device",
+  deletedLabel: "Deleted",
   deletedCommentLabel: "Comment deleted",
+  deletedReplyLabel: "Reply deleted",
+  deletedThreadLabel: "Thread deleted",
+  onlyVisibleToYouLabel: "Only visible to you",
+  undoLabel: "Undo",
+  undoActionLabel: "Undo deleting comment by %{author}",
+  undoingLabel: "Restoring comment",
+  undoErrorLabel: "The comment could not be restored.",
   addReactionLabel: "Add reaction",
   reactionCountOneLabel: "%{reaction}, 1 reaction",
   reactionCountOtherLabel: "%{reaction}, %{count} reactions",
@@ -84,6 +93,7 @@ const COPY: ReviewCommentsCopy = {
   commentActionsLabel: "Actions for comment by %{author}",
   editLabel: "Edit",
   deleteLabel: "Delete",
+  deleteThreadLabel: "Delete thread",
   editCommentLabel: "Edit comment",
   saveEditLabel: "Save",
   savingEditLabel: "Saving comment",
@@ -91,6 +101,7 @@ const COPY: ReviewCommentsCopy = {
   editErrorLabel: "The comment could not be updated.",
   deleteHeading: "Delete this comment?",
   deletePromptLabel: "Deleted comment text cannot be recovered.",
+  deleteSavedPromptLabel: "Deleting this comment cannot be undone.",
   confirmDeleteLabel: "Delete",
   deletingLabel: "Deleting comment",
   deleteErrorLabel: "The comment could not be deleted.",
@@ -148,6 +159,7 @@ const THREAD: ReviewThread = {
     updatedAt: "2026-09-14T12:00:00Z",
     editedAt: null,
     deletedAt: null,
+    undoExpiresAt: null,
     resolvedAt: null,
     resolvedBy: null,
     activityVersion: 1,
@@ -173,6 +185,7 @@ function renderConversation(
     onReply: vi.fn(() => Promise.resolve(true)),
     onEdit: vi.fn(() => Promise.resolve(true)),
     onDelete: vi.fn(() => Promise.resolve(true)),
+    onRestore: vi.fn(() => Promise.resolve(true)),
     onResolve: vi.fn(() => Promise.resolve(true)),
     onReopen: vi.fn(() => Promise.resolve(true)),
     onAddReaction: vi.fn(() => Promise.resolve(true)),
@@ -675,15 +688,8 @@ describe("ReviewThreadConversation()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Actions for comment by @octocat" }))
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-    expect(screen.getByText("Deleted comment text cannot be recovered.")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Delete/ }))
     await waitFor(() => expect(callbacks.onDelete).toHaveBeenCalledWith(1))
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Deleted comment text cannot be recovered."),
-      ).not.toBeInTheDocument(),
-    )
 
     fireEvent.click(screen.getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(callbacks.onResolve).toHaveBeenCalledOnce())
@@ -751,19 +757,12 @@ describe("ReviewThreadConversation()", () => {
     expect(onMarkRead).toHaveBeenCalledOnce()
   })
 
-  it("puts Mark as unread first and separates Delete from the other root actions", () => {
+  it("puts Mark as unread before the edit and delete actions", () => {
     renderConversation()
     fireEvent.click(screen.getByRole("button", { name: "Actions for comment by @octocat" }))
     const menu = screen.getByRole("menu")
     const items = within(menu).getAllByRole("menuitem")
     expect(items.map((item) => item.textContent)).toEqual(["Mark as unread", "Edit", "Delete"])
-    const divider = within(menu).getByRole("separator")
-    expect(
-      items[1]!.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(
-      divider.compareDocumentPosition(items[2]!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
   })
 
   it("offers unread on another author's root but not on a reply", async () => {
@@ -1001,100 +1000,78 @@ describe("ReviewThreadConversation()", () => {
   })
 
   it.each([
-    ["Actions for comment by @octocat", "Edit"],
+    ["Actions for comment by @octocat", "Mark as unread"],
     ["Add reaction", "Thumbs up"],
-  ])("keeps the %s menu anchored while messages scroll", (triggerLabel, itemLabel) => {
-    renderConversation()
-    const trigger = screen.getByRole("button", { name: triggerLabel })
-    fireEvent.click(trigger)
-    expect(
-      trigger
-        .closest<HTMLElement>('[data-testid="ActionMenu"]')
-        ?.style.getPropertyValue("--review-thread-menu-room-bottom"),
-    ).not.toBe("")
+  ])(
+    "keeps the %s menu usable through scrolling and refreshed messages",
+    async (triggerLabel, itemLabel) => {
+      const user = userEvent.setup()
+      const conversation = renderConversation()
+      const trigger = screen.getByRole("button", { name: triggerLabel })
+      const messages = document.querySelector<HTMLElement>(".review-thread-conversation__messages")!
+      vi.spyOn(messages, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 150))
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 130, 32, 32))
+      act(() => trigger.focus())
+      await user.keyboard("{Enter}")
+      const item = screen.getByRole("menuitem", { name: new RegExp(itemLabel) })
+      await waitFor(() => expect(item).toHaveFocus())
+      const menu = screen.getByRole("menu")
 
-    const messages = document.querySelector<HTMLElement>(".review-thread-conversation__messages")
-    const menu = screen.getByRole("menu")
-    const item = screen.getByRole("menuitem", { name: new RegExp(itemLabel) })
-    expect(messages).not.toBeNull()
-    act(() => item.focus())
-    const originalTop = Number.parseFloat(menu.style.top)
+      messages.scrollTop = 40
+      fireEvent.scroll(messages)
+      expect(item).toHaveFocus()
+      expect(menu).toBeVisible()
 
-    messages!.scrollTop = 40
-    fireEvent.scroll(messages!)
-    expect(Number.parseFloat(menu.style.top)).toBe(originalTop - 40)
-    expect(item).toHaveFocus()
+      conversation.refreshThread({
+        ...THREAD,
+        root: { ...THREAD.root, body: "Updated while the picker stays open" },
+      })
+      expect(screen.getByRole("menu")).toBe(menu)
+      expect(item).toHaveFocus()
 
-    messages!.scrollTop = 0
-    fireEvent.scroll(messages!)
-    expect(Number.parseFloat(menu.style.top)).toBe(originalTop)
+      messages.scrollTop = 0
+      fireEvent.scroll(messages)
+      expect(menu).toBeVisible()
+      expect(item).toHaveFocus()
+    },
+  )
 
-    expect(item).toHaveFocus()
-  })
+  it.each([60, 250])(
+    "closes a focused menu whose trigger scrolls outside the messages pane (top: %s)",
+    async (top) => {
+      const user = userEvent.setup()
+      renderConversation()
+      const messages = document.querySelector<HTMLElement>(".review-thread-conversation__messages")!
+      const trigger = screen.getByRole("button", { name: "Actions for comment by @octocat" })
+      vi.spyOn(messages, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 150))
+      const bounds = vi
+        .spyOn(trigger, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(20, 130, 32, 32))
+      act(() => trigger.focus())
+      await user.keyboard("{Enter}")
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Mark as unread" })).toHaveFocus(),
+      )
 
-  it.each([
-    ["Actions for comment by @octocat", "Edit"],
-    ["Add reaction", "Thumbs up"],
-  ])("starts tracking the %s menu at its opening scroll position", (triggerLabel, itemLabel) => {
-    renderConversation()
-    const messages = document.querySelector<HTMLElement>(".review-thread-conversation__messages")!
-    const trigger = screen.getByRole("button", { name: triggerLabel })
+      bounds.mockReturnValue(new DOMRect(20, top, 32, 32))
+      messages.scrollTop = 40
+      fireEvent.scroll(messages)
 
-    messages.scrollTop = 40
-    fireEvent.click(trigger)
-    const firstMenu = screen.getByRole("menu")
-    const firstTop = Number.parseFloat(firstMenu.style.top)
-    messages.scrollTop = 60
-    fireEvent.scroll(messages)
-    expect(Number.parseFloat(firstMenu.style.top)).toBe(firstTop - 20)
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Back to comments" })).toHaveFocus()
+    },
+  )
 
-    fireEvent.click(trigger)
-    expect(screen.queryByRole("menuitem", { name: new RegExp(itemLabel) })).not.toBeInTheDocument()
-    messages.scrollTop = 80
-    fireEvent.click(trigger)
-    const reopenedMenu = screen.getByRole("menu")
-    const reopenedTop = Number.parseFloat(reopenedMenu.style.top)
-    messages.scrollTop = 90
-    fireEvent.scroll(messages)
-    expect(Number.parseFloat(reopenedMenu.style.top)).toBe(reopenedTop - 10)
-    expect(screen.getByRole("menuitem", { name: new RegExp(itemLabel) })).toBeInTheDocument()
-  })
-
-  it("keeps an open menu anchored after a live comment refresh", () => {
-    const conversation = renderConversation()
-    const messages = document.querySelector<HTMLElement>(".review-thread-conversation__messages")!
-    fireEvent.click(screen.getByRole("button", { name: "Add reaction" }))
-    const menu = screen.getByRole("menu")
-    const originalTop = Number.parseFloat(menu.style.top)
-    messages.scrollTop = 40
-    fireEvent.scroll(messages)
-    expect(Number.parseFloat(menu.style.top)).toBe(originalTop - 40)
-
-    conversation.refreshThread({
-      ...THREAD,
-      root: { ...THREAD.root, body: "Updated while the picker stays open" },
-    })
-    expect(screen.getByRole("menu")).toBe(menu)
-    expect(Number.parseFloat(menu.style.top)).toBe(originalTop - 40)
-  })
-
-  it("closes a menu whose trigger scrolls out of the messages pane", () => {
+  it("keeps a partly visible menu trigger available while scrolling", () => {
     renderConversation()
     const messages = document.querySelector<HTMLElement>(".review-thread-conversation__messages")!
     const trigger = screen.getByRole("button", { name: "Actions for comment by @octocat" })
-    vi.spyOn(messages, "getBoundingClientRect").mockReturnValue({
-      top: 100,
-      bottom: 250,
-      height: 150,
-    } as DOMRect)
-    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({ top: 60, bottom: 92 } as DOMRect)
+    vi.spyOn(messages, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 300, 150))
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 90, 32, 32))
     fireEvent.click(trigger)
-    act(() => screen.getByRole("menuitem", { name: "Edit" }).focus())
 
-    messages.scrollTop = 40
     fireEvent.scroll(messages)
 
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Back to comments" })).toHaveFocus()
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeVisible()
   })
 })

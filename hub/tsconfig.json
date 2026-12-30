@@ -33,6 +33,8 @@
     ".react-router/types/**/*",
     "server",
     "script/**/*.ts",
+    "script/**/*.d.mts",
+    "../.github/extensions/replica-prototype/improvement-notes/review-anchor-validation.d.ts",
     "test",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
@@ -40,6 +42,7 @@
     "prisma7.config.ts",
     "vite-aliases.ts",
     "controls-validator-plugin.ts",
+    "font-license-plugin.ts",
     "react-router.config.ts",
     "vite.config.ts",
     "vitest.config.ts"

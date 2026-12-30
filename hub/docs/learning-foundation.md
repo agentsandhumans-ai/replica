@@ -50,7 +50,7 @@ When combining histories reveals an earlier redaction, the Learnings page tells 
 
 SQLite overwrites removed event text in its database pages and checkpoints its write-ahead log when possible. JSON Lines rewrites its event file but cannot erase old bytes from free disk space. Offline provider migrations leave their original store untouched; operators must separately remove any retained copies, backups, or exports after verifying the migrated data. A provider that cannot safely resolve and redact its legacy data leaves the job pending.
 
-Review snapshot digests include the numeric scope, so a change of GitHub repository identity invalidates a new run or decision-model source pin. A queued learning run from before this change can still use its original snapshot digest. Previously pinned decision-model jobs must be prepared again if their source digest changes. The [local decision-model walkthrough](development.md#walk-through-the-local-decision-model) requires an explicitly selected GitHub repository and its verified ID for its isolated fixture.
+Review snapshot digests include the numeric scope, so a change of GitHub repository identity invalidates a new run or decision-model source pin. A queued learning run from before this change can still use its original snapshot digest. Previously pinned decision-model jobs must be prepared again if their source digest changes; see the [decision-model control plane](decision-model-control-plane.md).
 
 ### Local learning mode in a local Hub
 
@@ -68,6 +68,8 @@ The runner starts Node.js with the configured CLI entry point, appends `--json`,
 - A new private `TMPDIR`.
 
 Hub passes store paths and repository scope as command arguments. It never inherits ambient `REPLICA_LEARNING_*` variables or passes Hub's database, migration, authentication, workload-identity, storage, or other deployment credentials. Standard output is limited to 16 MiB, standard error to 1 MiB, and the default deadline is 60 seconds. A timeout, output overflow, cancellation, or surviving descendant kills the command's process group before Hub removes the temporary directory.
+
+Hub redacts the full database URL, the GitHub token, and database passwords from failure messages and JSON keys and values. A password made only of ASCII letters, digits, or underscores stays intact inside an ASCII name such as `replica-learning`. It is always redacted after a `password`, `passwd`, or `pwd` label, under a JSON key with one of those names, or where it overlaps another credential.
 
 Repository decisions, runs, and redactions use the PostgreSQL advisory-lock primitive for one Hub-wide learning execution at a time and hold the shared repository-authority lock around authority-sensitive package work. Decisions additionally hold a shared session-authority lock from the final live-session check through command exit. Session-ending transactions take only the matching exclusive session lock unless they can also change repository grants, in which case they acquire the repository lock first and the session lock second. A decision that wins keeps both boundaries until its command exits; a competing user-facing authority change returns retryable feedback after a bounded wait. Runs do not hold the session lock, so sign-out and global revocation can proceed during their long work. Runs release the repository lock during labeling, then reacquire it and retry the requester's repository-authority check before consolidation. Losing the execution-lock database connection aborts the operation and its command through the shared signal. This preserves the CLI process boundary without moving package policy into Hub.
 
@@ -133,7 +135,7 @@ The worker claims a queued run only once under the learning execution lock. Revi
 
 Each run labels at most 400 comments with at most ten Copilot requests and consolidates at most ten suggestions over the previous 90 days. It records partial label counts and AI-credit usage even when a later request fails. Missing review pages fail a review run but do not block a run limited to delivered notes. A changed snapshot, ended or missing consent, refused credential, or unreadable package result becomes a visible failed run.
 
-Soft deletion queues an idempotent package redaction job after the review transaction commits. The recovery sweep also finds deleted review comments, and every later import uses `--redact-deleted`, so a transient queue failure cannot make a deleted body permanently eligible.
+Soft deletion queues an idempotent package redaction job after the review transaction commits. Deleting a thread also redacts its replies. Undo does not reverse redaction: a restored message, and the replies of a restored thread, stay out of learning snapshots and score reactions. The recovery sweep also finds deleted review comments, and every later import uses `--redact-deleted`, so a transient queue failure cannot make a deleted body permanently eligible.
 
 ## Agent connections
 

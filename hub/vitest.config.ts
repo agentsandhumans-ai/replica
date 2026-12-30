@@ -7,6 +7,8 @@ import { viteAliases } from "./vite-aliases.ts"
 const nodeTests = [
   ".storybook/analyze-usage/index.test.ts",
   ".storybook/main.test.ts",
+  "script/annotate-screenshot/index.test.ts",
+  "script/route-screenshot-callout/index.test.ts",
   "client/utils/create-byte-limited-string-schema/index.test.ts",
   "client/utils/create-preview-prototype-prompt/index.test.ts",
   "client/utils/create-prototype-submission/index.test.ts",
@@ -38,7 +40,13 @@ const standardProjects = [
   {
     name: "node",
     environment: "node",
-    include: [...nodeTests, "server/**/*.test.{ts,tsx}", "test/**/*.test.{ts,tsx}"],
+    include: [
+      ...nodeTests,
+      "server/**/*.test.{ts,tsx}",
+      "test/**/*.test.{ts,tsx}",
+      "script/*flow*/**/*.test.ts",
+      "script/read-video-upload-limit/**/*.test.ts",
+    ],
     exclude: [],
     setupFiles: [],
   },
@@ -90,6 +98,22 @@ export default defineConfig({
     server: { deps: { inline: [/@primer\//] } },
     projects: [
       ...standardProjects,
+      {
+        extends: true,
+        test: {
+          name: "flows",
+          environment: "node",
+          include: ["test/flows/**/*.flow.ts"],
+          exclude: configDefaults.exclude,
+          setupFiles: [databaseSetupFile],
+          ...databaseSetup,
+          fileParallelism: false,
+          maxWorkers: 1,
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
+          retry: 0,
+        },
+      },
       {
         extends: true,
         test: {

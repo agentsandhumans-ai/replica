@@ -2,12 +2,13 @@ import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { viteAliases } from "./vite-aliases.ts"
+import { fontLicensePlugin } from "./font-license-plugin.ts"
 
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   publicDir: false,
   base: "/assets/",
-  plugins: [react()],
+  plugins: [react(), fontLicensePlugin()],
   resolve: { alias: viteAliases },
   build: {
     emptyOutDir: true,
@@ -33,6 +34,12 @@ export default defineConfig({
               name: "improvement-notes-vendor",
               test: /node_modules[\\/]react-dom[\\/](?:server[.-]|cjs[\\/]react-dom-server)/,
               priority: 10,
+              includeDependenciesRecursively: false,
+            },
+            {
+              name: "react-dom-vendor",
+              test: /node_modules[\\/]react-dom[\\/]/,
+              priority: 1,
               includeDependenciesRecursively: false,
             },
             { name: "vendor", test: /node_modules/ },

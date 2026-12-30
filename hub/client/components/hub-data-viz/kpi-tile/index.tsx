@@ -1,9 +1,8 @@
 import { useId } from "react"
 
 import { ArrowDownIcon, ArrowUpIcon, DashIcon } from "@primer/octicons-react"
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, Text, VisuallyHidden } from "@primer/react"
 
-import { HubVisuallyHidden } from "../../hub-visually-hidden"
 import { formatHubValue } from "../format"
 import type { HubValueFormat } from "../format"
 import type { HubDataVizHue } from "../palette"
@@ -63,13 +62,13 @@ export function HubKpiTile({
       aria-busy={loading || undefined}
       className={`hub-data-viz hub-kpi-tile${className ? ` ${className}` : ""}`}
     >
-      <Heading as={`h${headingLevel}`} size="6" id={labelId} className="hub-kpi-tile__label">
+      <Heading as={`h${headingLevel}`} variant="small" id={labelId} className="hub-kpi-tile__label">
         {label}
       </Heading>
       {loading ? (
         <div className="hub-kpi-tile__skeleton">
           <span role="status">
-            <HubVisuallyHidden>Loading {label}</HubVisuallyHidden>
+            <VisuallyHidden>Loading {label}</VisuallyHidden>
           </span>
           <span
             className="hub-chart__skeleton-line hub-kpi-tile__skeleton-value"
@@ -84,7 +83,7 @@ export function HubKpiTile({
               {value == null ? (
                 <>
                   <span aria-hidden="true">–</span>
-                  <HubVisuallyHidden>No data</HubVisuallyHidden>
+                  <VisuallyHidden>No data</VisuallyHidden>
                 </>
               ) : (
                 formatHubValue(value, valueFormat, locale)
@@ -103,7 +102,7 @@ export function HubKpiTile({
           {change && value != null ? (
             <Text
               as="p"
-              size="100"
+              size="medium"
               className={`hub-kpi-tile__change hub-kpi-tile__change--${sentiment}`}
             >
               <Icon size={16} aria-hidden="true" />

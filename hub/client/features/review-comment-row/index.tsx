@@ -1,11 +1,10 @@
-import { Label } from "@primer/react-brand"
+import { Avatar, Label } from "@primer/react"
 import { useId } from "react"
 
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewRelativeTime } from "@features/review-relative-time"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewCommentRowProps } from "./types"
-
 import "./styles.css"
 
 export function ReviewCommentRow({
@@ -26,10 +25,11 @@ export function ReviewCommentRow({
   const buildLabel = copy.buildLabel.replace("%{number}", root.buildNumber?.toString() ?? "")
   const showBuildLink =
     root.buildNumber !== null && root.buildPath !== null && root.buildNumber !== currentBuildNumber
+  const replyCount = thread.replies.filter((reply) => reply.deletedAt === null).length
   const replyCountLabel =
-    thread.replies.length === 1
+    replyCount === 1
       ? copy.replyCountOneLabel
-      : copy.replyCountOtherLabel.replace("%{count}", thread.replies.length.toString())
+      : copy.replyCountOtherLabel.replace("%{count}", replyCount.toString())
   let statusLabel: string | null = copy.missingAnchorLabel
   if (root.resolvedAt) {
     statusLabel = copy.resolvedLabel
@@ -46,14 +46,12 @@ export function ReviewCommentRow({
   } else if (resolution.status === "route-mismatch") {
     statusLabel = copy.routeMismatchLabel
   }
-
   return (
     <article
       className={`review-comment-row${selected ? " review-comment-row--selected" : ""}${thread.unread ? " review-comment-row--unread" : ""}`}
       onClick={(event) => {
         if (selectionDisabled || (event.target instanceof Element && event.target.closest("a")))
           return
-
         onSelect(thread)
       }}
     >
@@ -62,10 +60,9 @@ export function ReviewCommentRow({
           <div className="review-comment-row__copy">
             <div className="review-comment-row__metadata">
               <span className="review-comment-row__author-and-build">
-                <HubUserAvatar
-                  src={root.author.avatarUrl}
+                <Avatar
+                  {...getUserAvatarProps(root.author.avatarUrl, "review-comment-row__avatar")}
                   size={20}
-                  className="review-comment-row__avatar"
                 />
                 <span id={`${id}-author`} className="review-comment-row__author">
                   {author}
@@ -114,9 +111,9 @@ export function ReviewCommentRow({
             </button>
           </div>
 
-          {statusLabel || thread.replies.length > 0 ? (
+          {statusLabel || replyCount > 0 ? (
             <div className="review-comment-row__context">
-              {thread.replies.length > 0 ? (
+              {replyCount > 0 ? (
                 <span className="review-comment-row__replies">{replyCountLabel}</span>
               ) : null}
 

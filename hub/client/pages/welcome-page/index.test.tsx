@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { HubThemeProvider } from "@components/hub-theme-provider"
 import { authenticatedHubWorkspaceData } from "@/storybook/fixtures/hub-administration"
 
 import { WelcomePage } from "."
@@ -160,17 +159,13 @@ describe("WelcomePage()", () => {
       description: "Product, Forge, Loom, and Echo build it with you. You decide what stays.",
       path: "/repositories/repository-1/ensemble",
     }
-    // The seat avatars render inside PrimerScope, which follows Hub's color mode.
-    render(
-      <HubThemeProvider>
-        <WelcomePage data={data} />
-      </HubThemeProvider>,
-    )
+    const { container } = render(<WelcomePage data={data} />)
     const card = screen.getByRole("link", { name: data.ensemble.label })
 
     expect(card).toHaveAttribute("href", data.ensemble.path)
     expect(card).not.toHaveAttribute("target")
     expect(card).toHaveAccessibleDescription(data.ensemble.description)
+    expect(container.querySelectorAll(".ensemble-seat-avatar")).toHaveLength(4)
     expect(screen.getByRole("heading", { level: 2, name: data.ensemble.label })).toBeInTheDocument()
   })
 })

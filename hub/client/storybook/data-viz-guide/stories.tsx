@@ -1,4 +1,4 @@
-import { Heading, InlineLink, Stack, Text } from "@primer/react-brand"
+import { Heading, Link, Stack, Text } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { HubSeriesSwatch, hubSeriesStyle } from "@/components/hub-data-viz"
@@ -86,16 +86,16 @@ const RULES = [
 ] as const
 
 const card = {
-  backgroundColor: "var(--hub-canvas-default)",
-  border: "1px solid var(--hub-border-muted)",
-  borderRadius: "var(--hub-radius-medium)",
+  backgroundColor: "var(--bgColor-default)",
+  border: "1px solid var(--borderColor-muted)",
+  borderRadius: "var(--borderRadius-medium)",
 }
 
 export const Guide: Story = {
   render: () => (
     <Stack gap="spacious" padding="none" style={{ maxWidth: "52rem" }}>
       <Stack gap="condensed" padding="none">
-        <Heading as="h1" size="4">
+        <Heading as="h1" variant="large">
           Data visualization
         </Heading>
         <Text as="p">
@@ -106,7 +106,7 @@ export const Guide: Story = {
       </Stack>
 
       <Stack gap="condensed" padding="none">
-        <Heading as="h2" size="6">
+        <Heading as="h2" variant="small">
           Pick a chart for the question
         </Heading>
         <div style={{ overflowX: "auto" }} role="region" aria-label="Chart choices" tabIndex={0}>
@@ -137,29 +137,29 @@ export const Guide: Story = {
             </tbody>
           </table>
         </div>
-        <Text as="p" size="200" variant="muted">
+        <Text as="p" size="large" className="primer-text-muted">
           If no chart answers the question clearly, show a table instead.
         </Text>
       </Stack>
 
       <Stack gap="condensed" padding="none">
-        <Heading as="h2" size="6">
+        <Heading as="h2" variant="small">
           What every chart does
         </Heading>
         <ul style={{ margin: 0, paddingInlineStart: "1.25rem", display: "grid", gap: "0.5rem" }}>
           {RULES.map((rule) => (
             <li key={rule}>
-              <Text size="200">{rule}</Text>
+              <Text size="large">{rule}</Text>
             </li>
           ))}
         </ul>
       </Stack>
 
       <Stack gap="condensed" padding="none">
-        <Heading as="h2" size="6">
+        <Heading as="h2" variant="small">
           Data tables
         </Heading>
-        <Text as="p" size="200">
+        <Text as="p" size="large">
           Use the data table under Components / Data table. It is built on Primer React’s Table
           primitives, so it follows the Primer theme, and its features follow the data table
           patterns that Carbon Design System documents.
@@ -167,17 +167,17 @@ export const Guide: Story = {
         <ul style={{ margin: 0, paddingInlineStart: "1.25rem", display: "grid", gap: "0.5rem" }}>
           {TABLE_RULES.map((rule) => (
             <li key={rule}>
-              <Text size="200">{rule}</Text>
+              <Text size="large">{rule}</Text>
             </li>
           ))}
         </ul>
       </Stack>
 
       <Stack gap="condensed" padding="normal" style={card}>
-        <Heading as="h2" size="6">
+        <Heading as="h2" variant="small">
           Series order
         </Heading>
-        <Text as="p" size="200" variant="muted">
+        <Text as="p" size="large" className="primer-text-muted">
           Series take these styles in order. Pass a hue to a series to give it a meaning, such as
           green for Succeeded; its marker and line style stay the same.
         </Text>
@@ -200,47 +200,47 @@ export const Guide: Story = {
       </Stack>
 
       <Stack gap="condensed" padding="none">
-        <Heading as="h2" size="6">
+        <Heading as="h2" variant="small">
           Writing for charts
         </Heading>
         <ul style={{ margin: 0, paddingInlineStart: "1.25rem", display: "grid", gap: "0.5rem" }}>
           <li>
-            <Text size="200">Write the summary as the finding, not the chart type.</Text>
+            <Text size="large">Write the summary as the finding, not the chart type.</Text>
           </li>
           <li>
-            <Text size="200">Name units in the axis label or the number format.</Text>
+            <Text size="large">Name units in the axis label or the number format.</Text>
           </li>
           <li>
-            <Text size="200">Use the same category names in the chart, table, and legend.</Text>
+            <Text size="large">Use the same category names in the chart, table, and legend.</Text>
           </li>
         </ul>
       </Stack>
 
       <Stack gap="condensed" padding="none">
-        <Heading as="h2" size="6">
+        <Heading as="h2" variant="small">
           Credits
         </Heading>
-        <Text as="p" size="200">
+        <Text as="p" size="large">
           Accessibility patterns informed by{" "}
-          <InlineLink href="https://github.com/carbon-design-system/carbon-charts">
+          <Link inline href="https://github.com/carbon-design-system/carbon-charts">
             Carbon Charts
-          </InlineLink>{" "}
+          </Link>{" "}
           and the{" "}
-          <InlineLink href="https://carbondesignsystem.com/components/data-table/usage/">
+          <Link inline href="https://carbondesignsystem.com/components/data-table/usage/">
             Carbon data table guidance
-          </InlineLink>{" "}
+          </Link>{" "}
           (Carbon Design System, Apache-2.0), and the{" "}
-          <InlineLink href="https://www.w3.org/WAI/tutorials/images/complex/">
+          <Link inline href="https://www.w3.org/WAI/tutorials/images/complex/">
             W3C WAI complex images tutorial
-          </InlineLink>
+          </Link>
           . No Carbon code, styles, or assets were copied. Tables use{" "}
-          <InlineLink href="https://primer.style/product/components/data-table">
+          <Link inline href="https://primer.style/product/components/data-table">
             Primer React’s data table
-          </InlineLink>{" "}
+          </Link>{" "}
           primitives, and colours come from{" "}
-          <InlineLink href="https://primer.style/product/primitives/color">
+          <Link inline href="https://primer.style/product/primitives/color">
             Primer Primitives
-          </InlineLink>
+          </Link>
           .
         </Text>
       </Stack>

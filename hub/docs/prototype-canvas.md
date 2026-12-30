@@ -46,7 +46,7 @@ Creation requires a paired Hub connection. Missing connections, empty catalogs a
 
 The response contains `templates`, starting with `{ id: "default", name: "Default", route: "/" }`, followed by the entries from the latest successful default-branch Build's `templates.json`. Each entry exposes only `id`, `name`, and `route` (the manifest's `path`). The catalog also contains creation-form `copy`. It carries no prompt instructions: the Canvas extension owns the fixed instructions it sends to Copilot, so catalog text never reaches the conversation as guidance. Canvas creation works in the current Copilot session's branch, as Hub's Create page does when it sends to a session.
 
-The `copy` fields are `heading`, `descriptionPlaceholder`, `templateLabel`, `previewUnavailable`, `addDetails`, `editDetails`, `detailsHeading`, `detailsDescription`, `changeLabel`, `changePlaceholder`, `audienceLabel`, `audiencePlaceholder`, `outcomeLabel`, `outcomePlaceholder`, `closeDetails`, `saveDetails`, and `submitLabel`. The response type is `CanvasTemplateCatalog` in [`contracts.ts`](../server/routes/api/canvas/contracts.ts).
+The `copy` fields are `heading`, `descriptionPlaceholder`, `templateLabel`, `previewUnavailable`, `addDetails`, `editDetails`, `detailsHeading`, `detailsDescription`, `changeLabel`, `changePlaceholder`, `audienceLabel`, `audiencePlaceholder`, `outcomeLabel`, `outcomePlaceholder`, `closeDetails`, `saveDetails`, and `submitLabel`. The response type is `CanvasTemplateCatalog` in [`contracts.ts`](../server/routes/api/canvas/contracts.ts). **Save details** applies the changes; closing the dialog or pressing Escape leaves previously saved details unchanged.
 
 No successful Build or no manifest returns the Default template alone. A saved manifest that cannot be read or fails validation returns `503`, not an empty catalog. Invalid or inactive credentials return `401`, denied repository permission returns `403`, and a mismatched repository returns `404`. Hub rechecks the connection and stored repository access after loading the manifest and sends `Cache-Control: private, no-store`. This endpoint does not change local preview or require Hub for local prototyping.
 
@@ -58,6 +58,7 @@ The extension reads and saves review conversations with its connection token, un
 | --- | --- |
 | `GET`, `POST prototypes/:prototypeId/review_comments` | Lists every thread on the prototype, or starts one on a successful Build |
 | `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
+| `POST prototypes/:prototypeId/review_comments/:commentId/restore` | Restores the viewer's own deleted message within 24 hours, as described in [Undo](review-collaboration.md#undo) |
 | `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
 | `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
 | `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content?activity_version=N` | Adds or removes the viewer's reaction; removal also accepts the version in a `review_comment_reaction` body |
@@ -101,7 +102,7 @@ The open share page refreshes every five seconds while an export is pending, upd
 
 ## Pick & polish
 
-Users can select an element or draw a region, save a note, and ask Copilot to work on every open note through **Fix all** or on chosen notes through **Fix selected**. **Save** keeps target selection active without starting Copilot or opening the sidebar. The floating **Fix N** button counts open requests, including follow-ups. **Fix now** saves and sends only the note being composed. An open note's action menu also offers **Fix now**, which queues only that note's open requests at its captured revision. Pick & polish starts with its Notes sidebar closed and selection off on every load or refresh. Click the note counter to open saved notes, or the crosshair button to start selecting a target. The **S** shortcut also starts or cancels selection; see [Canvas shortcuts](#canvas-shortcuts).
+Users can select an element or draw a region, save a note, and ask Copilot to work on every open note through **Fix all** or on chosen notes through **Fix selected**. **Save** keeps target selection active without starting Copilot or opening the sidebar. The floating **Fix N** button counts open requests, including follow-ups. **Fix now** saves and sends only the note being composed. An open note's action menu also offers **Fix now**, which queues only that note's open requests at its captured revision. Pick & polish starts with its Notes sidebar closed and selection off on every load or refresh. Click the note counter to open saved notes, or the crosshair button to start selecting a target. While selecting, the crosshair becomes an **X**, labeled **Cancel selection**, just like Comments. Click it to stop selecting. The **S** shortcut also starts or cancels selection; see [Canvas shortcuts](#canvas-shortcuts).
 
 Fix requests persist in a queue while another batch runs. Copilot receives one approved batch at a time, in the order you requested them, while you stay in the same live Copilot session on the same checkout, repository, and branch. Reloading the preview in that session does not require another approval. The canvas rechecks Hub ownership before sending and does not return the previous owner's notes when access is denied. A completed batch's results stay saved even if the next batch cannot start.
 
@@ -181,6 +182,8 @@ The [publish skill](../../.github/extensions/replica-prototype/skills/replica-pu
 
 Comments on unpublished changes stay on the user's device until a matching Build is available. The composer says so before saving, and each such thread is labeled **Only on this device**. When Hub hasn't discovered the current branch, the Comments sidebar also explains that comments stay local until the branch is published, with the **Publish** action when publishing is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and report the problem.
 
+Post or discard a new comment before using the canvas navigation controls to change or reload the preview. If the prototype changes pages on its own, the canvas keeps the draft but won't submit it against a different page. When you use Back, Forward, or the address bar, repeat reports of the previous route don't change the browser history. If the request downloads a file or returns no content, the address can still show the requested URL until the preview changes route or you use Back.
+
 If comments can't load, the Comments sidebar shows the failure with Retry and the Hub panel shows the reason; the notification doesn't repeat it. Other comment failures, such as a failed save, reply or reaction, appear in one dismissible notification outside the sidebar, conversations and composers. It stays visible and reachable while a composer or confirmation dialog is open. Failed saves keep their text. Hub pages keep their inline errors.
 
 ## Canvas shortcuts
@@ -218,11 +221,35 @@ The browser tab uses the Hub prototype name if available, then an explicitly sup
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
 
+## Interface components
+
+The canvas uses Primer React components and Primitives tokens, with their default appearance. Buttons, fields, menus, dialogs, switches, avatars, counters, tooltips, and loading indicators use the stock components. Shared widgets use the same implementation in Hub, which also uses Primer React and Primitives.
+
+`CanvasThemeProvider` scopes the base styles, semantic tokens, and portal container to the canvas appearance. Default text uses Primer's medium body size and line-height tokens (14px at the standard root size), without changing the document root size. Menus and dialogs stay in that scope. Dialogs give nested overlays their own portal root inside the dialog so keyboard focus stays within the modal. Browser chrome follows the system preference independently of the prototype appearance. Canvas stories use the same provider.
+
+Primer fields expose required state through ARIA. Fields that also need native browser validation use `useNativeRequired` to preserve the HTML requirement.
+
+Some behavior remains specific to Replica:
+
+| Surface | Retained implementation |
+| --- | --- |
+| Controls | Native range and color inputs have no matching Primer React fields. Panel dragging and persisted position remain custom; the panel and other fields use Primer. |
+| Sidebars | Nonmodal, independently open sidebars keep their positioning and lifecycle. Primer headings and actions supply their controls; a modal Dialog would block the preview. |
+| Mentions | Primer Textarea, Overlay, and ActionList supply the presentation. Async lookup, caret insertion, and textarea keyboard handling remain custom because the stock autocomplete is a single-line input. |
+| Template picker | Primer AnchoredOverlay and ActionList host the screenshot thumbnails and route labels. Nonmodal focus dismissal, letter-key browsing, screenshot selection, and failure fallback remain custom behavior. |
+| Brief composer | Primer buttons and textarea host branch selection, expanding content, shortcuts, and draft behavior. |
+| Reviews and Pick & polish | Preview pins, target selection geometry, rich thread cards, reaction animation, and iframe coordination remain custom. Their actions, menus, fields, and confirmations use Primer. |
+| Floating Fix pill | A Primer button keeps its native interactions and counter. Custom pill styling uses Primer's radius, spacing, and color tokens for a borderless control with a darker floating shadow. |
+
+These are composition or behavior gaps, not reasons to recreate custom styling. Prefer stock component props; use layout styles only where the canvas needs them.
+
 ## Contributor workflow
 
 Frontend source stays under `client/application/prototype-canvas/`, with startup code in `application/start-prototype-canvas/` and the preview bridge in `application/prototype-preview-bridge/`. The **Prototype canvas / Server connection** stories use the real preview shell with isolated fixtures for discovery, startup, and unverified saved previews. The **Prototype canvas / Preview frame** story shows the health-check alert while the preview stays open. Shared components, features, hooks, utilities, and theme tokens keep their existing paths.
 
 Extension commands and local servers live under `.github/extensions/replica-prototype/`. Edit their TypeScript `.mts` files, then regenerate the committed `.mjs` files. Installed users run those generated files without installing Hub's dependencies.
+
+The extension build splits renderer JavaScript and CSS so each installed file fits the installer limit. The CSS split preserves rule order; the canvas server must serve both stylesheets and every generated JavaScript chunk.
 
 Keep public SVG files on LF before regenerating the renderer. They are imported as raw text, so CRLF changes bundle bytes. The [Hub Git attributes](../.gitattributes) enforce LF on checkout; `git ls-files --eol -- public/avatar-placeholder.svg` from `hub/` should report `w/lf`.
 

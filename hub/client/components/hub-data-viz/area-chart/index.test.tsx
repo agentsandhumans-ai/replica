@@ -24,7 +24,7 @@ describe("HubAreaChart()", () => {
     expect(screen.getByRole("img", { name: "Build minutes, W2, Preview: 30" })).toBeVisible()
     expect(screen.queryByRole("img", { name: /W3, Preview/ })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole("radio", { name: "Table" }))
+    fireEvent.click(screen.getByRole("button", { name: "Table" }))
     const rows = within(screen.getByRole("table", { name: "Build minutes" })).getAllByRole("row")
     expect(rows.map((row) => row.textContent)).toEqual([
       "WeekPreviewProduction",
@@ -46,7 +46,7 @@ describe("HubAreaChart()", () => {
     fireEvent.keyDown(preview, { key: "ArrowUp" })
     expect(screen.getByRole("img", { name: "Build minutes, W1, Production: 10" })).toHaveFocus()
 
-    fireEvent.click(screen.getByRole("radio", { name: "Table" }))
+    fireEvent.click(screen.getByRole("button", { name: "Table" }))
     const rows = within(screen.getByRole("table", { name: "Build minutes" })).getAllByRole("row")
     expect(rows.map((row) => row.textContent)).toEqual([
       "WeekPreviewProductionTotal",

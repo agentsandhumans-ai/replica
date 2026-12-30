@@ -15,6 +15,7 @@ import type {
 } from "../../../../domains/review-comments/types.ts"
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
+import { isHubGeneratedBranch } from "../../../../utils/is-hub-generated-branch/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
 import { noteListMaximum } from "../../../../domains/improvement-notes/constants.ts"
 import { listImprovementNotes } from "../../../../repositories/improvement-notes/list-improvement-notes/index.ts"
@@ -260,10 +261,11 @@ export function canvasReviewRoutes(input: {
         ],
         { isolationLevel: "RepeatableRead" },
       )
-      const serialized = threads.map((stored) => ({
-        prototype: prototypeReference(stored.prototype),
-        thread: serializeReviewCollaboration(stored, scope.viewer.userId),
-      }))
+      const now = new Date()
+      const serialized = threads.flatMap((stored) => {
+        const thread = serializeReviewCollaboration(stored, scope.viewer.userId, now)
+        return thread ? [{ prototype: prototypeReference(stored.prototype), thread }] : []
+      })
       const avatars = await avatarsFor(scope, [
         ...threadAuthors(serialized.map(({ thread }) => thread)),
         ...notes.map(({ authorId }) => authorId),
@@ -388,7 +390,8 @@ export function canvasReviewRoutes(input: {
       // its local drafts, so it gets an empty feed rather than an error.
       const unregistered =
         prototype.registeredAt === null &&
-        ![scope.repository.defaultBranch, "replica/install-workflow"].includes(prototype.branchName)
+        prototype.branchName !== scope.repository.defaultBranch &&
+        !isHubGeneratedBranch(prototype.branchName)
       const threads =
         unregistered || filter === "only"
           ? []
@@ -472,6 +475,21 @@ export function canvasReviewRoutes(input: {
       const commentId = recordParameter.safeParse(request.params.commentId)
       if (!commentId.success) return invalid(response)
       const thread = await reviews.deleteComment({ ...mutation, commentId: commentId.data })
+      changed(
+        response,
+        flatten(thread, mutation.actor.userId, await avatars([thread])),
+        commentId.data,
+      )
+    }),
+  )
+
+  router.post(
+    `${prototypePath}/:commentId/restore`,
+    mutationLimit,
+    prototypeScoped(async (request, response, { mutation, avatars }) => {
+      const commentId = recordParameter.safeParse(request.params.commentId)
+      if (!commentId.success) return invalid(response)
+      const thread = await reviews.restoreComment({ ...mutation, commentId: commentId.data })
       changed(
         response,
         flatten(thread, mutation.actor.userId, await avatars([thread])),
@@ -595,8 +613,8 @@ export function canvasReviewRoutes(input: {
           ),
         { isolationLevel: "RepeatableRead" },
       )
-      if (!stored) return fail(response, 404, "Review thread not found.")
-      const thread = serializeReviewCollaboration(stored, scope.viewer.userId)
+      const thread = stored && serializeReviewCollaboration(stored, scope.viewer.userId)
+      if (!thread) return fail(response, 404, "Review thread not found.")
       const presented = presentCanvasReviewThread(
         thread,
         scope.viewer.userId,

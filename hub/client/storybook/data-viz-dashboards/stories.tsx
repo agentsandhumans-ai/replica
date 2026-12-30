@@ -1,5 +1,5 @@
 import { Button } from "@primer/react"
-import { Heading, Stack, Text } from "@primer/react-brand"
+import { Heading, Stack, Text } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import type { ReactNode } from "react"
 
@@ -66,13 +66,13 @@ function DashboardPage({
   children: ReactNode
 }) {
   return (
-    <main style={{ padding: "var(--hub-space-24) var(--hub-space-16)", maxWidth: "80rem" }}>
+    <main style={{ padding: "var(--base-size-24) var(--base-size-16)", maxWidth: "80rem" }}>
       <Stack gap="normal" padding="none">
         <Stack gap="condensed" padding="none">
-          <Heading as="h1" size="5">
+          <Heading as="h1" variant="medium">
             {title}
           </Heading>
-          <Text as="p" variant="muted" size="200">
+          <Text as="p" className="primer-text-muted" size="large">
             {description}
           </Text>
         </Stack>
@@ -238,7 +238,12 @@ export const TeamAnalytics: Story = {
         </HubDashboardGridItem>
         <HubDashboardGridItem span={12}>
           <section className="hub-data-viz hub-chart" aria-labelledby="top-prototypes-heading">
-            <Heading as="h2" size="6" id="top-prototypes-heading" className="hub-chart__title">
+            <Heading
+              as="h2"
+              variant="small"
+              id="top-prototypes-heading"
+              className="hub-chart__title"
+            >
               Most viewed prototypes
             </Heading>
             <div
@@ -290,7 +295,7 @@ export const LaunchReadiness: Story = {
       <HubDashboardGrid>
         <HubDashboardGridItem span={6}>
           <section className="hub-data-viz hub-chart" aria-labelledby="checklist-heading">
-            <Heading as="h2" size="6" id="checklist-heading" className="hub-chart__title">
+            <Heading as="h2" variant="small" id="checklist-heading" className="hub-chart__title">
               Launch checklist
             </Heading>
             <Stack gap="normal" padding="none">

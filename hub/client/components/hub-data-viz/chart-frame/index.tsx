@@ -1,10 +1,8 @@
 import { useState } from "react"
 import type { ReactNode } from "react"
 
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, SegmentedControl, Text, VisuallyHidden } from "@primer/react"
 
-import { HubSegmentedControl } from "../../hub-segmented-control"
-import { HubVisuallyHidden } from "../../hub-visually-hidden"
 import { HubSeriesSwatch } from "../marks"
 import type { HubDataVizSeriesStyle } from "../palette"
 
@@ -79,7 +77,7 @@ export function HubChartFrame({
     body = (
       <div className={`hub-chart__skeleton hub-chart__skeleton--${skeleton}`}>
         <span role="status">
-          <HubVisuallyHidden>Loading {title}</HubVisuallyHidden>
+          <VisuallyHidden>Loading {title}</VisuallyHidden>
         </span>
         <span className="hub-chart__skeleton-shape" aria-hidden="true">
           {skeleton === "donut"
@@ -91,7 +89,7 @@ export function HubChartFrame({
   } else if (empty) {
     body = (
       <div className="hub-chart__empty">
-        <Text as="p" size="200" variant="muted">
+        <Text as="p" size="large" className="primer-text-muted">
           {emptyMessage}
         </Text>
       </div>
@@ -155,23 +153,40 @@ export function HubChartFrame({
     >
       <div className="hub-chart__header">
         <div className="hub-chart__heading">
-          <Heading as={`h${headingLevel}`} size="6" id={titleId} className="hub-chart__title">
+          <Heading
+            as={`h${headingLevel}`}
+            variant="small"
+            id={titleId}
+            className="hub-chart__title"
+          >
             {title}
           </Heading>
           {summary ? (
-            <Text as="p" size="200" variant="muted" id={summaryId} className="hub-chart__summary">
+            <Text
+              as="p"
+              size="large"
+              id={summaryId}
+              className="primer-text-muted hub-chart__summary"
+            >
               {summary}
             </Text>
           ) : null}
         </div>
         {ready ? (
-          <HubSegmentedControl
+          <SegmentedControl
             aria-label={`${title} view`}
             size="small"
-            options={VIEW_OPTIONS}
-            value={view}
-            onChange={setView}
-          />
+            onChange={(index) => {
+              const option = VIEW_OPTIONS[index]
+              if (option) setView(option.value)
+            }}
+          >
+            {VIEW_OPTIONS.map((option) => (
+              <SegmentedControl.Button key={option.value} selected={view === option.value}>
+                {option.label}
+              </SegmentedControl.Button>
+            ))}
+          </SegmentedControl>
         ) : null}
       </div>
       <div className="hub-chart__body">{body}</div>

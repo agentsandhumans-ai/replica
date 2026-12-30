@@ -1,8 +1,6 @@
 import { ArrowUpRightIcon } from "@primer/octicons-react"
-import { Tooltip } from "@primer/react-brand"
-import { useLayoutEffect, useRef } from "react"
+import { IconButton, VisuallyHidden } from "@primer/react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { MentionInput } from "@components/mention-input"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { isMacPlatform } from "@utils/is-mac-platform"
@@ -10,7 +8,6 @@ import { isSubmitShortcut } from "@utils/is-submit-shortcut"
 import { useReviewError } from "@hooks/use-review-error"
 
 import type { ReviewThreadReplyFormProps } from "./types"
-
 import "./styles.css"
 
 /** Shows one reply composer or the thread state that prevents new replies. */
@@ -30,7 +27,6 @@ export function ReviewThreadReplyForm({
   onSubmit,
   onDraftChange,
 }: ReviewThreadReplyFormProps) {
-  const inputRef = useRef<HTMLTextAreaElement>(null)
   const showLengthError = useReviewError(replyBodyTooLong && copy.bodyTooLongLabel)
   const replyError = [copy.replyErrorLabel, replyFailureDetail].filter(Boolean).join(" ")
   const showReplyError = useReviewError(replyFailed && replyError)
@@ -45,15 +41,6 @@ export function ReviewThreadReplyForm({
   const submitTooltip = isMacPlatform()
     ? copy.replySubmitTooltipMacLabel
     : copy.replySubmitTooltipOtherLabel
-
-  useLayoutEffect(() => {
-    if (!inputRef.current) return
-    inputRef.current.style.height = "auto"
-    inputRef.current.style.height = replyDraft
-      ? `${Math.min(inputRef.current.scrollHeight, 120)}px`
-      : "2.5rem"
-  }, [replyDraft])
-
   if (confirmingDiscard) {
     return (
       <ReviewConfirmationPanel
@@ -67,11 +54,9 @@ export function ReviewThreadReplyForm({
       />
     )
   }
-
   if (blockedLabel) {
     return <span className="review-thread-reply-form__blocked">{blockedLabel}</span>
   }
-
   return (
     <form
       className="review-thread-reply-form"
@@ -82,34 +67,38 @@ export function ReviewThreadReplyForm({
     >
       <div className="review-thread-reply-form__composer">
         <MentionInput
-          ref={inputRef}
           aria-label={copy.replyLabel}
           placeholder={copy.replyPlaceholder}
           value={replyDraft}
           rows={1}
+          autoSize
+          resize="none"
+          className="review-thread-reply-form__input"
           disabled={replyDisabled}
           onValueChange={onDraftChange}
           onKeyDown={(event) => {
             if (!canSubmit || !isSubmitShortcut(event.nativeEvent, { allowPlainEnter: true })) {
               return
             }
-
             event.preventDefault()
             event.currentTarget.form?.requestSubmit()
           }}
         />
 
-        <Tooltip text={submitTooltip} type="description">
-          <button
+        <div className="review-thread-reply-form__actions">
+          <IconButton
             type="submit"
             className="review-thread-reply-form__submit"
             disabled={!canSubmit}
             aria-label={copy.replySubmitLabel}
+            description={submitTooltip}
+            title={!canSubmit ? submitTooltip : undefined}
             aria-busy={replying}
-          >
-            <ArrowUpRightIcon size={16} />
-          </button>
-        </Tooltip>
+            icon={ArrowUpRightIcon}
+            variant="primary"
+            size="small"
+          />
+        </div>
       </div>
 
       {showLengthError ? (
@@ -124,7 +113,7 @@ export function ReviewThreadReplyForm({
         </span>
       ) : null}
 
-      {replying ? <HubVisuallyHidden role="status">{copy.replyingLabel}</HubVisuallyHidden> : null}
+      {replying ? <VisuallyHidden role="status">{copy.replyingLabel}</VisuallyHidden> : null}
     </form>
   )
 }
